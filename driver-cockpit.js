@@ -66,6 +66,9 @@
   // Each marker uses an observed stop occurrence, never timetable interpolation.
   function ringPeers(path,fleet,own,scope,now){
     const stops=path?.stops||[],result=[];
+    // A moving fleet cannot be re-ranked around our old position. The cards
+    // retain the last observed neighbour (or the explicit timetable fallback).
+    if(own?.retained)return result;
     if(stops.length<2||!Number.isInteger(own?.matchedIndex)||own.matchedIndex<0||own.matchedIndex>=stops.length||(!own?.configured&&!own?.retained)||scope?.running!==true||fleet?.route!==String(scope.route)||fleet?.date!==scope.date)return result;
     const index=Math.max(0,Math.min(stops.length-1,Number(own.matchedIndex)||0));
     const candidates=(fleet.positions||[]).filter(p=>p.running===true&&!p.own&&p.vehicleId&&p.vehicleId!==scope.vehicleId&&String(p.route)===String(scope.route)&&p.date===scope.date).map(p=>{

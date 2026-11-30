@@ -891,7 +891,7 @@
     @media(max-width:340px){.orbit-point strong{font-size:10px}.driver-mode .cockpit-head>strong{font-size:11px}.driver-mode .cockpit-head>span{font-size:10px}}
   </style>
 <link rel="stylesheet" href="./accident-report.css?v=77">
-<link rel="stylesheet" href="./driver-viewport.css?v=899">
+<link rel="stylesheet" href="./driver-viewport.css?v=8913">
 <link rel="stylesheet" href="./operations-notices.css?v=894">
 <link rel="stylesheet" href="./maintenance-board.css?v=895">
 </head>
@@ -1335,7 +1335,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.12
+    소신여객 통합 운행관리 TEST · v89.13
   </footer>
 
 </div>
@@ -1348,13 +1348,13 @@
 <script src="./operations-notices.js?v=898"></script>
 <script src="./maintenance-board.js?v=895"></script>
 <script src="./driver-automation.js?v=897"></script>
-<script src="./driver-recording.js?v=89"></script>
-<script src="./driver-cockpit.js?v=899"></script>
+<script src="./driver-recording.js?v=8913"></script>
+<script src="./driver-cockpit.js?v=8913"></script>
 <script src="./driver-headway.js?v=8911"></script>
 <script src="./driver-journey.js?v=899"></script>
 <script src="./manager-gap-alerts.js?v=898"></script>
 <script src="./manager-live.js?v=898"></script>
-<script src="./driver-viewport.js?v=898"></script>
+<script src="./driver-viewport.js?v=8913"></script>
 <script src="./road-safety.js?v=893"></script>
 <script src="./driver-outbox.js?v=896"></script>
 <script src="./driver-ledger.js?v=78"></script>
@@ -1568,7 +1568,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.12";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.13";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -2995,7 +2995,7 @@
   let roadSafetyState={},roadSafetyAudio=null,roadSafetyAudioReady=false,nativeAppVersion=0;
   function roadSafetySelected(){return Boolean(currentDriverId)&&localStorage.getItem('bus70.safety.'+currentDriverId)==='Y';}
   function nativeRoadSafety(){return Boolean(window.Bus70Android)&&Number(nativeAppVersion)>=88;}
-  window.bus70SafetyVoiceTest=function(payload){try{const result=typeof payload==='string'?JSON.parse(payload):payload;const status=document.querySelector('#driverRoadSafety .road-safety-status');if(status)status.textContent=result.accepted?'설치형 음성 재생 요청':'휴대폰의 한국어 음성·음량 설정을 확인하세요.';}catch(ignore){}};
+  window.bus70SafetyVoiceTest=function(payload){try{const result=typeof payload==='string'?JSON.parse(payload):payload;const status=document.querySelector('#driverRoadSafety .road-safety-status');if(status)status.textContent=result.accepted?'운행 안내 음성 시험 · 미디어 음량 '+(result.mediaVolume===undefined?'확인':result.mediaVolume+'/'+result.mediaMax):'음성 재생 대기 · 미디어 음량·통화 상태를 확인하세요.';}catch(ignore){}};
   async function testRoadSafetyAudio(){
     if(nativeRoadSafety()&&typeof window.Bus70Android.testSafetyVoice==='function'){window.Bus70Android.testSafetyVoice();return;}
     try{
@@ -3060,7 +3060,7 @@
     stopDriverLiveTimer();
     driverLiveTimer=setInterval(()=>{
       if(refreshScheduleDate())return;
-      flushGpsOutbox();pollNativeLocation();resumeDriverLocationIfAllowed();updateDriverLiveDashboard();Bus70Notices.tick();
+      flushGpsOutbox();pollNativeLocation();resumeDriverLocationIfAllowed();recoverBrowserLocation();updateDriverLiveDashboard();Bus70Notices.tick();
       if(!document.hidden&&authToken&&!currentRole&&!scheduleRefreshInFlight&&Date.now()-scheduleRefreshAttemptAt>60000)loadMySchedule(true);
     },1000);
     updateDriverLiveDashboard();
@@ -3416,8 +3416,29 @@
       catch(error){locationStatusText="위치 추적을 시작하지 못했습니다: "+error.message;locationStatusType="error";updateLocationPanel();return;}
     }
     if(!navigator.geolocation){locationStatusText="이 브라우저는 위치 기능을 지원하지 않습니다.";locationStatusType="error";updateLocationPanel();return;}
-    browserLocationWatchId=navigator.geolocation.watchPosition(processDriverPosition,error=>{locationStatusText=error.code===1?"위치 권한이 거부되었습니다. 브라우저 설정에서 위치 권한을 허용하세요.":"현재 위치를 확인하지 못했습니다. GPS와 네트워크를 확인하세요.";locationStatusType="error";if(error.code===1){locationPermissionState="denied";stopDriverLocationTracking(true);}updateLocationPanel();},{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+    requestBrowserLocation();
     locationTrackingActive=true;locationStatusText="위치 확인 중입니다. 운행 중 이 화면 또는 브라우저를 닫지 마세요.";locationStatusType="ok";updateLocationPanel();
+  }
+
+  let browserLocationRequestAt=0,browserLocationGeneration=0;
+  function requestBrowserLocation(){
+    if(browserLocationWatchId!==null)navigator.geolocation.clearWatch(browserLocationWatchId);
+    browserLocationRequestAt=Date.now();const generation=++browserLocationGeneration;
+    try{browserLocationWatchId=navigator.geolocation.watchPosition(position=>{
+      if(generation!==browserLocationGeneration||hasNativeLocationBridge()||!locationTrackingActive)return;
+      processDriverPosition(position);
+    },error=>{
+      if(generation!==browserLocationGeneration||!locationTrackingActive)return;
+      locationStatusText=error.code===1?"위치 권한이 거부되었습니다. 브라우저 설정에서 위치 권한을 허용하세요.":"GPS 재수신 중 · 마지막 위치 유지";
+      locationStatusType="error";
+      if(error.code===1){locationPermissionState="denied";stopDriverLocationTracking(true);}
+      updateLocationPanel();
+    },{enableHighAccuracy:true,maximumAge:0,timeout:15000});}
+    catch(error){browserLocationWatchId=null;locationStatusText="GPS 재수신 중 · 마지막 위치 유지";locationStatusType="error";updateLocationPanel();}
+  }
+  function recoverBrowserLocation(){
+    if(!authToken||currentRole||!lastSchedule?.trips?.length||document.getElementById('workDate').value!==todayLocal()||!navigator.geolocation)return;
+    if(Bus70Recording.shouldReacquire({visible:!document.hidden,active:locationTrackingActive,native:hasNativeLocationBridge(),paused:localStorage.getItem(driverLocationPreference())==='N',finished:tripCompleted(lastSchedule,lastSchedule.trips[lastSchedule.trips.length-1]),permission:locationPermissionState,fixAt:lastDriverPosition?.timestamp,requestAt:browserLocationRequestAt,now:Date.now()}))requestBrowserLocation();
   }
 
   function processDriverPosition(position){

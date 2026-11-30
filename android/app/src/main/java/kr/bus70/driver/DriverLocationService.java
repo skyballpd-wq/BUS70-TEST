@@ -16,6 +16,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import androidx.core.location.LocationManagerCompat;
+import androidx.core.os.CancellationSignal;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -65,23 +67,46 @@ public class DriverLocationService extends Service implements LocationListener {
     private long lastAcceptedFix;
     private long lastGpsElapsed;
     private long lastReacquireAt;
+    private final java.util.List<CancellationSignal> freshRequests=new java.util.ArrayList<>();
     private final Runnable retryEvents = new Runnable() {
         @Override public void run() {
             if(loadSchedule())flushEvents();
             long now=System.currentTimeMillis();
-            if(store.locationTracking()&&now-store.locationTimestamp()>45000L){
+            if(store.locationTracking()&&now-store.locationTimestamp()>20000L){
                 setStatus("GPS 재수신 대기 · 위치를 수신하지 못한 구간은 기록할 수 없습니다.");
-                if(now-lastReacquireAt>=60000L&&locationAllowed()){
+                if(now-lastReacquireAt>=30000L&&locationAllowed()){
                     lastReacquireAt=now;
                     try{
+                        // Re-register a stalled subscription and independently
+                        // request a current fix. Every result still passes
+                        // the existing age/accuracy/provider validation.
+                        locationManager.removeUpdates(DriverLocationService.this);
                         if(locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER))locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000L,0f,DriverLocationService.this);
                         if(locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,5000L,0f,DriverLocationService.this);
+                        requestFreshFixes();
                     }catch(SecurityException ignored){}
                 }
             }
             main.postDelayed(this,15000L);
         }
     };
+
+    private void cancelFreshFixes(){
+        for(CancellationSignal request:freshRequests)request.cancel();
+        freshRequests.clear();
+    }
+
+    private void requestFreshFixes(){
+        cancelFreshFixes();
+        for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
+            if(!locationManager.isProviderEnabled(provider))continue;
+            CancellationSignal request=new CancellationSignal();freshRequests.add(request);
+            LocationManagerCompat.getCurrentLocation(locationManager,provider,request,command->main.post(command),fix->{
+                if(fix!=null&&running&&store.locationTracking())onLocationChanged(fix);
+            });
+            main.postDelayed(()->{request.cancel();freshRequests.remove(request);},12000L);
+        }
+    }
 
     static void start(Context context) {
         Intent intent = new Intent(context, DriverLocationService.class).setAction(ACTION_START);
@@ -579,6 +604,7 @@ public class DriverLocationService extends Service implements LocationListener {
 
     @Override public void onDestroy() {
         running=false;
+        cancelFreshFixes();
         if(arrivalVoice!=null)arrivalVoice.close();
         try { if (locationManager != null) locationManager.removeUpdates(this); } catch (SecurityException ignored) {}
         store.locationTracking(false);

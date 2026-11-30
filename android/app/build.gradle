@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 97
-        versionName "0.97-verified-road-guidance"
+        versionCode 98
+        versionName "0.98-location-audio-recovery"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }
