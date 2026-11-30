@@ -1,3 +1,16 @@
+## 2026-11-30 — approved release applied to web, organization rollout artifacts prepared
+
+- User approved deployment of the accumulated changes. PR81 merged with expected reviewed head `bd2d0874623c47e95a1c4ccdb8237f1618edf1a9`; merge commit `328fd45c536b20a51884814d8e6a3af36883f395`.
+- Web v89.12: GitHub Pages run 46406176202 succeeded. Public HTTP 200 responses for index.html, driver-cockpit.js, driver-headway.js, road-safety.js and sw.js matched reviewed local bytes.
+- Validation: 81 Node test files passed; PR Chromium/WebKit jobs and Android unit/build/widget emulator workflows passed.
+- Android 97: package kr.bus70.driver, versionName 0.97-verified-road-guidance; APK v2 signature and contents verified, signer unchanged from v96. APK SHA-256: b704e7b96ee9bbbc12fab848e408293868871bad390f501b548882feefc4c496. Installation and real-road validation remain user-device work.
+- Apps Script: public module changes are committed, but operating server deployment is still pending. The editor redirected to a signed-out Google account chooser. Do not describe server response minimization as deployed. Operating Code.gs entrypoints must be compared before a partial update.
+- Custom domain equivalence and automatic private backup scheduling remain unverified/not enabled; do not equate source backup or manual snapshots with real-time operational backup.
+- Institution adoption proposal (6 pages), role/operations manual (7 pages), 11 empty CSV templates and draft organization configuration prepared as private deliverables. Same product code + institution-isolated runtime/data/API configuration + migration validation + field trial + training/support is the recommended initial rollout model.
+- `docs/display-demo.html` is a standalone synthetic demonstration only: public/staff/maintenance modes, clock, page rotation, stale-data simulation and full-screen controls. It has no operational data, credentials or backend connection. Production read-only device authentication and a server field allowlist are still required.
+- No current login procedure was changed. Name plus prior-day vehicle remains unsuitable as sole authentication. Runtime GPS collection/retention/consent changes and comprehensive entrypoint authorization review remain separate work.
+- Approved maintenance return reconciliation is recorded in the private operational journal. No driver names, operational assignments, private sheet IDs or maintenance details are published here.
+
 # 승인된 개인정보·도로 안내 보정 배포 준비
 
 - 사용자가 준비된 일련의 작업 배포를 명시 승인했다. 공개 기술 코드와 합성 검사를 대상으로 진행하며 실제 기사·배차·정비·사진·인증키는 비공개 원장에 유지한다.
