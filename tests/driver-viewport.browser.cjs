@@ -109,8 +109,10 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   const cardsFit=await page.locator('.headway-card').evaluateAll(cards=>cards.every(card=>{const box=card.getBoundingClientRect();let bottom=box.top;return [...card.children].every(child=>{const r=child.getBoundingClientRect();const okay=child.scrollWidth<=child.clientWidth+1&&r.left>=box.left&&r.right<=box.right+1&&r.top>=bottom-1&&r.bottom<=box.bottom+1;bottom=r.bottom;return okay;});}));
   assert(cardsFit,'headway text stays within each card without overlapping at '+width+'x'+height);
   assert.equal(await page.locator('.route-peer').count(),4);
-  assert.match(await page.locator('#driverPlannedGaps .front').innerText(),/9002호 · 시험앞기사/);
-  assert.match(await page.locator('#driverPlannedGaps .rear').innerText(),/9003호 · 시험뒷기사/);
+  assert.match(await page.locator('#driverPlannedGaps .front').innerText(),/9002호/);
+  assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerText(),/시험앞기사|시험뒷기사|기사 확인 중/);
+  assert.doesNotMatch(await page.locator('.route-peer title').allTextContents().then(t=>t.join(' ')),/시험앞기사|시험뒷기사/);
+  assert.match(await page.locator('#driverPlannedGaps .rear').innerText(),/9003호/);
   assert.match(await page.locator('#driverPlannedGaps .front .headway-actual').innerText(),/관측[\s\S]*시간 수집 중 · 2정류장/);
   assert.equal(await page.locator('.driver-live-primary #driverRingPoints .orbit-point').count(),2);
   assert.equal(await page.locator('.driver-live-primary .quick-run-actions').count(),0);

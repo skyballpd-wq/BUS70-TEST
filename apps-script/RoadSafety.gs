@@ -6,7 +6,9 @@ function bus70RoadSafetyData_(route) {
   const candidates=ss.getSheetByName('보호시설후보DB');
   if(candidates&&candidates.getLastRow()>1){const cr=candidates.getDataRange().getDisplayValues(),cc=makeHeaderMap_(cr[0]);diagnostics.candidateCount=cr.slice(1).filter(function(r){return String(r[cc['노선']]||'').trim()===String(route)&&String(r[cc['상태']]||'').trim()==='후보';}).length;}
   const advisories=bus70SchoolFacilityAdvisories_(candidates,route);
-  const finish=function(zones){diagnostics.usableCount=zones.length;diagnostics.advisoryCount=advisories.length;return {available:Boolean(zones.length||advisories.length),zones:zones,advisories:advisories,diagnostics:diagnostics,message:zones.length?'확인된 구간 안내':advisories.length?'보호시설 인근 안내 · 제한속도 미확인':'실제 경고 중지 · 검증 구간 0건'+(diagnostics.candidateCount?' / 후보 '+diagnostics.candidateCount+'건':'')};};
+  // Retain candidates for review, but do not publish proximity-only notices to
+  // old clients that would turn those points into spoken driving guidance.
+  const finish=function(zones){diagnostics.usableCount=zones.length;diagnostics.advisoryCount=0;diagnostics.facilityCandidateCount=advisories.length;return {available:Boolean(zones.length),zones:zones,advisories:[],diagnostics:diagnostics,message:zones.length?'확인된 구간 안내':'실제 경고 중지 · 검증 구간 0건'+(diagnostics.candidateCount?' / 후보 '+diagnostics.candidateCount+'건':'')};};
   if(!sheet||sheet.getLastRow()<2)return finish([]);
   const rows=sheet.getDataRange().getDisplayValues(),c=makeHeaderMap_(rows[0]),zones=[];
   diagnostics.reason='NO_VERIFIED_ZONES';

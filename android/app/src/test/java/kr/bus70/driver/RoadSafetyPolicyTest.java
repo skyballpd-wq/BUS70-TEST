@@ -18,6 +18,7 @@ public class RoadSafetyPolicyTest {
   assertNull(check(schedule(zone()),trip(),nav(),now-7000,0));
   assertNull(check(schedule(zone()),trip(),nav(),now,180));
   assertNull(check(schedule(zone()),trip(),nav().put("retained",true),now,0));
+  assertNull(check(schedule(zone().put("positionBasis","FACILITY_POINT")),trip(),nav(),now,0));
   for(JSONObject z:new JSONObject[]{zone().put("verified",false),zone().put("route","70"),zone().put("speedLimit",JSONObject.NULL),zone().put("validThrough","2099-01-09"),zone().put("startMinute",0).put("endMinute",60),zone().put("startMinute",0),zone().put("lat",-37),zone().put("stopOrder",20)})assertNull(check(schedule(z),trip(),nav(),now,0));
  }
 }

@@ -135,11 +135,15 @@ function bus70AuthAction_(body) {
   if (action === 'driverRunLogSave') return bus70DriverRunLogSave_(body, driverId);
   if (action === 'driverLiveLocationSave') return bus70DriverLiveLocationSave_(body, driverId);
   if (action === 'driverLiveLocations') return bus70DriverLiveLocations_(body, driverId);
-  if (action === 'route5ReferenceData' && typeof bus70Route5ReferenceData_ === 'function') {
-    const route5Driver=apiGetDriver_(driverId);return bus70Route5ReferenceData_(body.date,route5Driver&&route5Driver.driver);
-  }
-  if (action === 'route70ReferenceData' && typeof bus70Route70ReferenceData_ === 'function') {
-    const route70Driver=apiGetDriver_(driverId);return bus70Route70ReferenceData_(body.date,route70Driver&&route70Driver.driver);
+  if (action === 'route5ReferenceData' || action === 'route70ReferenceData') {
+    // Full reference rosters are for dispatch administration. Driver schedule
+    // calculations call the internal helpers directly and return only own trips.
+    if (typeof bus70IsManager_ !== 'function' || !bus70IsManager_(driverId)) {
+      return {ok:false,error:'FORBIDDEN',message:'전체 배차 기준자료는 관리자만 조회할 수 있습니다.'};
+    }
+    const requester=apiGetDriver_(driverId);
+    if (action === 'route5ReferenceData' && typeof bus70Route5ReferenceData_ === 'function') return bus70Route5ReferenceData_(body.date,requester&&requester.driver);
+    if (action === 'route70ReferenceData' && typeof bus70Route70ReferenceData_ === 'function') return bus70Route70ReferenceData_(body.date,requester&&requester.driver);
   }
   if (action === 'validateDispatchBoard' || action === 'registerDispatchBoard') {
     return bus70BoardAction_(body, driverId);
@@ -564,18 +568,28 @@ function bus70LiveLocationNeighbour_(snapshot, own, direction) {
   return publicSnapshot;
 }
 
-// Only today's confirmed roster for the authenticated driver's route. No
-// employee numbers, account data or contacts are returned to driver clients.
+// Project both new and cached rows: legacy caches must not reintroduce peer
+// profiles. managerView is set by the authorized server handler, never the body.
+function bus70LiveRosterView_(rows, managerView) {
+  return (Array.isArray(rows)?rows:[]).map(function(row){
+    const view={sequence:row.sequence,vehicleId:row.vehicleId,vehicleNo:row.vehicleNo,identityBasis:row.identityBasis};
+    if(managerView===true){view.driverId=row.driverId;view.driverName=row.driverName;}
+    return view;
+  });
+}
+
+// Driver clients receive vehicle identities, not colleagues' personal profiles.
 function bus70LiveRoster_(route,date,assignment,runningTrips) {
   const cache=bus70LiveLocationCache_(),key='BUS70_LIVE_ROSTER_'+route+'_'+date+'_'+String(assignment.dispatchId||'')+(assignment.managerView?'_MANAGER':''),cached=cache.get(key);
-  if(cached)try{return JSON.parse(cached);}catch(ignore){}
+  if(cached)try{return bus70LiveRosterView_(JSON.parse(cached),assignment.managerView);}catch(ignore){}
   const ss=SpreadsheetApp.getActiveSpreadsheet(),read=function(name){const s=ss.getSheetByName(name);return s?s.getDataRange().getDisplayValues():[[]];};
-  const dr=read('기사DB'),dc=makeHeaderMap_(dr[0]),vr=read('차량DB'),vc=makeHeaderMap_(vr[0]),pr=read('배차DB'),pc=makeHeaderMap_(pr[0]),names={},vehicles={};
+  const dr=assignment.managerView===true?read('기사DB'):[[]],dc=makeHeaderMap_(dr[0]),vr=read('차량DB'),vc=makeHeaderMap_(vr[0]),pr=read('배차DB'),pc=makeHeaderMap_(pr[0]),names={},vehicles={};
   dr.slice(1).forEach(function(r){names[String(r[dc.driverId]||'')]=String(r[dc['성명']]||'');});
   vr.slice(1).forEach(function(r){vehicles[String(r[vc.vehicleId]||'')]=String(r[vc['차량번호']]||'');});
   const own=pr.slice(1).find(function(r){return String(r[pc.dispatchId]||'')===String(assignment.dispatchId||'');}),shift=own?String(own[pc['근무조']]||''):'';
   const roster=pr.slice(1).filter(function(r){return normalizeDate_(r[pc['날짜']])===date&&bus70AuthDispatchRoute_(r,pc)===String(route)&&String(r[pc['상태']]||'')==='확정';}).map(function(r){const id=String(r[pc['차량ID']]||'');const binding=JSON.stringify([r[pc['기사ID']],r[pc.dispatchId],id,Number(r[pc['순차']])]);return {driverId:String(r[pc['기사ID']]||''),sequence:Number(r[pc['순차']]),vehicleId:id,vehicleNo:vehicles[id]||'',driverName:names[String(r[pc['기사ID']]||'')]||'',running:Boolean(runningTrips[binding]&&runningTrips[binding].running),sameShift:shift&&String(r[pc['근무조']]||'')===shift};});
-  const unique=[];Array.from(new Set(roster.map(function(r){return r.vehicleId;}))).forEach(function(id){if(!id)return;const all=roster.filter(function(r){return r.vehicleId===id;}),running=all.filter(function(r){return r.running;}),eligible=running.length?running:assignment.managerView?all:all.filter(function(r){return r.sameShift;});if(eligible.length===1){const r=eligible[0];unique.push(Object.assign({sequence:r.sequence,vehicleId:r.vehicleId,vehicleNo:r.vehicleNo,driverName:r.driverName,identityBasis:r.running?'RUN_LOG':'CONFIRMED_DISPATCH'},assignment.managerView?{driverId:r.driverId}:{}));}});cache.put(key,JSON.stringify(unique),20);return unique;
+  const unique=[];Array.from(new Set(roster.map(function(r){return r.vehicleId;}))).forEach(function(id){if(!id)return;const all=roster.filter(function(r){return r.vehicleId===id;}),running=all.filter(function(r){return r.running;}),eligible=running.length?running:assignment.managerView?all:all.filter(function(r){return r.sameShift;});if(eligible.length===1){const r=eligible[0];unique.push({sequence:r.sequence,vehicleId:r.vehicleId,vehicleNo:r.vehicleNo,driverName:r.driverName,driverId:r.driverId,identityBasis:r.running?'RUN_LOG':'CONFIRMED_DISPATCH'});}});
+  const view=bus70LiveRosterView_(unique,assignment.managerView);cache.put(key,JSON.stringify(view),20);return view;
 }
 function bus70DriverLiveView_(assignment, driverId) {
   const snapshots=bus70LiveLocationSnapshotMap_(assignment.route,assignment.date),now=Date.now(),active={},runningTrips=bus70LiveRunningTrips_(assignment.route,assignment.date);

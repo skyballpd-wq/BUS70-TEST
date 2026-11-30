@@ -90,7 +90,7 @@
     for(const side of ['front','rear']){
       const leg=i=>stops[i].direction||(path.pivotIndex>=0?(i<=path.pivotIndex?'out':'return'):'unknown');
       const peers=unique.filter(p=>leg(p.index)===leg(index)&&(side==='front'?p.index>index:p.index<index)).sort((a,b)=>Math.abs(a.index-index)-Math.abs(b.index-index)||a.age-b.age||String(a.vehicle).localeCompare(String(b.vehicle))).slice(0,2);
-      peers.forEach((p,i)=>{const matches=(fleet.roster||[]).filter(r=>r.vehicleId===p.vehicle),identity=matches.length===1?matches[0]:{};const crowd=publicPeers.find(r=>r.vehicle===p.vehicle&&r.fresh);result.push({...p,crowded:crowd?.crowded??null,driverName:identity.driverName||'',vehicleNo:identity.vehicleNo||p.vehicleNo||'',sequence:identity.sequence||p.sequence,side,rank:i+1,fraction:(p.index+.5)/stops.length});});
+      peers.forEach((p,i)=>{const matches=(fleet.roster||[]).filter(r=>r.vehicleId===p.vehicle),identity=matches.length===1?matches[0]:{};const crowd=publicPeers.find(r=>r.vehicle===p.vehicle&&r.fresh);result.push({...p,crowded:crowd?.crowded??null,vehicleNo:identity.vehicleNo||p.vehicleNo||'',sequence:identity.sequence||p.sequence,side,rank:i+1,fraction:(p.index+.5)/stops.length});});
     }
     return result;
   }
@@ -119,7 +119,7 @@
       const marker=ticks[p.index].cloneNode();marker.setAttribute('class','route-peer '+p.side+(p.fresh===false?' stale':''));marker.setAttribute('stroke',p.fresh===false?'#8494a6':p.side==='front'?'#2563eb':'#c25916');if(p.fresh===false)marker.setAttribute('stroke-dasharray','1 1');
       // Two vehicles at one stop occupy two radial stripes of that same tick.
       if(count>1){const scale=(49-3.5+7*(slot+.5)/count)/49;marker.setAttribute('transform',`translate(60 60) scale(${scale}) translate(-60 -60)`);marker.setAttribute('stroke-width',String(6/count/scale));}
-      const title=svgNode(doc,'title');title.textContent=(p.fresh===false?'마지막 확인 '+p.age+'초 전 · ':'')+(p.vehicleNo||'')+' '+(p.driverName||'')+' · '+(p.side==='front'?'앞차':'뒷차')+' '+p.rank+' · '+p.stopGap+'정류장 · '+p.stopName+(p.reference?' · 경기버스정보 조회 기준, 관측시각 미제공':' · 앱 GPS');marker.append(title);markers.append(marker);
+      const title=svgNode(doc,'title');title.textContent=(p.fresh===false?'마지막 확인 '+p.age+'초 전 · ':'')+(p.vehicleNo||'')+' · '+(p.side==='front'?'앞차':'뒷차')+' '+p.rank+' · '+p.stopGap+'정류장 · '+p.stopName+(p.reference?' · 경기버스정보 조회 기준, 관측시각 미제공':' · 앱 GPS');marker.append(title);markers.append(marker);
     });
     const ownIndex=Math.min(ticks.length-1,Math.floor(Number(passed)||0)-1);
     if(ownIndex>=0){const ownTick=ticks[ownIndex].cloneNode();ownTick.setAttribute('class','route-own');ownTick.setAttribute('stroke',held?'#7b8b9e':'#7c3aed');markers.append(ownTick);}

@@ -8,7 +8,7 @@ public class DriverGuidancePolicyTest {
         JSONObject request=new JSONObject(schedule.toString()).put("kind","FRONT").put("gap",2);
         assertTrue(DriverGuidancePolicy.message(request,schedule).contains("앞차와 2정류장"));
         request.put("gap",3);assertNull(DriverGuidancePolicy.message(request,schedule));
-        request.put("kind","SCHOOL_FACILITY");String message=DriverGuidancePolicy.message(request,schedule);assertTrue(message.contains("속도표지"));assertFalse(message.contains("30"));
+        for(int gap:new int[]{0,1,2,3}){request.put("kind","SCHOOL_FACILITY").put("gap",gap);assertNull(DriverGuidancePolicy.message(request,schedule));}
         request.put("kind","ARBITRARY_TEXT");assertNull(DriverGuidancePolicy.message(request,schedule));
         request.put("kind","REAR").put("gap",1).put("driverId","OTHER");assertNull(DriverGuidancePolicy.message(request,schedule));
         request.put("driverId","SYN-D");schedule.put("roadSafetyEnabled",false);assertNull(DriverGuidancePolicy.message(request,schedule));
