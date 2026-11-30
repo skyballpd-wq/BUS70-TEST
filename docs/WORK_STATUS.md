@@ -1,3 +1,12 @@
+## 2026-11-30 — operating server v82 deployed after owner sign-in
+
+- Updated the existing Apps Script deployment in place to version 82; its endpoint and execute-as/access settings were preserved. Live ping returned `v89.12-server1` at 21:48 KST; anonymous legacy `dispatch` GET returned `AUTH_REQUIRED`.
+- Compared the private operating Code.gs before editing. Replaced only doGet/doPost; retained private business/setup functions. Public deployment-templates/WebEntrypoints.gs.txt documents the replacement without exposing private source or IDs. Non-ping GET requests no longer expose operational data; POST delegates to the existing authenticated dispatcher and returns redacted errors.
+- Updated operating AuthStep9.gs and RoadSafety.gs. Reference-roster authorization now also checks legacy manager operation envelopes; driver headways expose vehicle identity without peer profiles. Facility-proximity-only advisories are suppressed server-side. Saved source was read back and matched the prepared text before deployment.
+- Owner-only pre-deployment workbook snapshot created and its permissions verified. A separate private backup project, reviewed source/manifest and disabled properties are prepared. Its first preflight reached Google's new-app authorization screen; no permission grant, successful preflight, trigger installation, automatic backup or restore test is claimed.
+- Cloudflare still shows a signed-out login form. The second domain is not connected or verified. Existing GitHub Pages remains the operating web address; existing DNS and other domain services were not modified.
+- All 82 Node test files passed, including synthetic entrypoint, authentication and role/privacy regressions. Current name/employee-number login is unchanged. Real-user authenticated requests and real-road operation on v82 remain field validation; do not infer them from ping or local tests.
+
 ## 2026-11-30 — approved release applied to web, organization rollout artifacts prepared
 
 - User approved deployment of the accumulated changes. PR81 merged with expected reviewed head `bd2d0874623c47e95a1c4ccdb8237f1618edf1a9`; merge commit `328fd45c536b20a51884814d8e6a3af36883f395`.

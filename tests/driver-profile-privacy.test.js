@@ -15,6 +15,14 @@ for(const action of ['route5ReferenceData','route70ReferenceData']){
     }
   }
 }
+for(const envelope of ['managerAccountList','managerAccountUpsert','managerDispatchBootstrap','saveManagerDispatchDay','masterAdminBootstrap','masterStaffUpsert','masterDriverUpsert']) {
+  for(const operation of ['route5ReferenceData','route70ReferenceData']) {
+    for(const r of ['', 'CENTER']) {
+      role=r;
+      assert.equal(c.bus70AuthAction_({action:envelope,operation,token:'SYN-SESSION',role:'MASTER'}).error,'FORBIDDEN');
+    }
+  }
+}
 assert.equal(reads,0,'unprivileged requests never read a reference roster');
 for(const r of ['MASTER','MANAGER']){
   role=r;
