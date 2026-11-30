@@ -1,3 +1,12 @@
+## 2026-11-30 — private backup activated; server source merged
+
+- PR82 merged at `be72e65577f51ed472851a2eadd570a0f3a8e9ca` after CI 46423633474 passed (82 Node files, Chromium/WebKit and static packaging). Pages run 46424568050 succeeded. Operating Apps Script version 82 had already been deployed in place; login procedure remains unchanged.
+- The owner explicitly approved the separate backup app's Drive, Sheets, clock-trigger and email-identity scopes. Read-only preflight succeeded; the first snapshot completed at 22:10 KST. Source, destination and resulting copies were verified as owner-only.
+- An isolated workbook restore copy was created from that snapshot. All 53 sheet structures matched. User-entered and effective values in the three current-month timetable ranges, maintenance, vehicle replacement and handoff journal ranges matched source → snapshot → restored copy. This is a workbook restore check, not a full service/API/secret recovery drill.
+- Enabled the private backup and installed one clock trigger for `bus70BackupTick` at 22:13 KST. The reviewed code polls every 15 minutes and creates changed-workbook snapshots no more often than hourly, plus a daily baseline. Automatic scheduled execution has not yet been observed; manual snapshot success and trigger installation are separate evidence. No old snapshots are deleted automatically; capacity review is required at 240 snapshots.
+- Cloudflare's sign-in returned a generic HTTP 403 error. Automatic sign-in attempts were stopped. Custom-domain connection and origin-equivalence validation are still pending; no DNS was changed. Existing GitHub Pages continues serving the app.
+- Private workbook/project/folder IDs and operational values are retained only in the private journal. Field validation of authenticated driver sessions, APK installation and actual road alerts remains separate.
+
 ## 2026-11-30 — operating server v82 deployed after owner sign-in
 
 - Updated the existing Apps Script deployment in place to version 82; its endpoint and execute-as/access settings were preserved. Live ping returned `v89.12-server1` at 21:48 KST; anonymous legacy `dispatch` GET returned `AUTH_REQUIRED`.
