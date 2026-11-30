@@ -45,7 +45,7 @@ function fixture() {
     apiPost:async body=>{calls.push(body);return handlers.respond(body);},
     showLoginScreen(){throw Error('Unexpected authentication failure');},
     setInterval:fn=>{intervals.push(fn);return 1;},stopDriverLiveTimer(){},
-    flushGpsOutbox(){},pollNativeLocation(){},resumeDriverLocationIfAllowed(){},updateDriverLiveDashboard(){}
+    flushGpsOutbox(){},pollNativeLocation(){},resumeDriverLocationIfAllowed(){},recoverBrowserLocation(){},updateDriverLiveDashboard(){}
   });
   const names=['calendarDateInSeoul','serviceDateInSeoul','scheduleForRequestedDate','resetScheduleView','refreshScheduleDate','refreshScheduleOnResume','normalizeScheduleTrips','driverLeaveLabel','driverLeavePeriod','driverLeavePeriodRow','driverLeaveMascot','appendDriverLeaveMonth','renderSchedule','loadMySchedule','startDriverLiveTimer'];
   vm.runInContext(names.map(extract).join('\n'),c);

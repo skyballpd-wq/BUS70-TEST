@@ -148,6 +148,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   await contained('terminal '+width+'x'+height);
   if(process.env.CONTACT_LAYOUT_OUTPUT)await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/terminal-'+width+'x'+height+'.png',fullPage:false});
   const rotate=async(viewport,label)=>{
+   await page.evaluate(()=>window.scrollTo(0,32));
    await page.setViewportSize(viewport);
    // The installed page clock advances mocked animation frames independently
    // of WebKit's native resize event. Wait for the actual responsive result;
@@ -159,6 +160,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    }
    assert(responsive,label+' refits circle/ellipse after the native resize event');
    await contained(label);
+   assert(Math.abs(await page.locator('.driver-live-primary').evaluate(n=>n.getBoundingClientRect().top))<=1,label+' keeps the top visible after rotating a scrolled live panel');
   };
   await rotate({width:height,height:width},'rotated '+width+'x'+height);
   await rotate({width,height},'restored '+width+'x'+height);

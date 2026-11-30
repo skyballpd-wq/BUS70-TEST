@@ -4,6 +4,11 @@
     if(!input.visible||!input.ready||input.active||input.paused||input.finished||input.permission==='denied'||input.locationEnabled===false)return false;
     return input.key!==input.previousKey||!input.lastAttempt||input.now-input.lastAttempt>=30000;
   }
+  function shouldReacquire(input){
+    if(!input.visible||!input.active||input.native||input.paused||input.finished||input.permission==='denied')return false;
+    const last=Math.max(Number(input.fixAt)||0,Number(input.requestAt)||0);
+    return last>0&&input.now-last>=20000;
+  }
   function crossCheckLabel(value,now){
     if(!value)return '경기도 차량정보 연결 확인 중';
     if(!value.available){
@@ -34,5 +39,5 @@
     if(!input.actualStart&&!blocked)parts.push('실제 출발 미기록');
     return {blocked,warning:Boolean(blocked||!verified||input.serverError||input.syncError||pending||!input.gpsFresh),label:parts.join(' · ')};
   }
-  return {shouldResume,crossCheckLabel,health};
+  return {shouldResume,shouldReacquire,crossCheckLabel,health};
 });

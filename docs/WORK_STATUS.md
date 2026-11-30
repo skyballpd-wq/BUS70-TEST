@@ -1,3 +1,13 @@
+## 2026-12-01 — GPS reacquisition and navigation speech recovery prepared
+
+- Web v89.13 adds bounded reacquisition of a stalled browser location watch. Old listener callbacks are ignored, and native tracking, denied permission, manual pause, completed trips and hidden pages stay excluded. Retained progress remains grey until a fresh acceptable location arrives; no unobserved movement or event time is invented.
+- Android 98 (0.98-location-audio-recovery) re-registers stale location subscriptions and requests a current GPS/network fix through the existing age/accuracy/provider validation. Navigation speech requests transient audio focus, uses full utterance volume within the user's media setting, rejects muted/denied playback, and releases stuck speech after a bounded timeout. The device volume is never increased programmatically. The same speech implementation serves the voice test and native navigation guidance.
+- Fresh fleet positions are not re-ranked around the driver's old position. Landscape rotation realigns a partially visible live panel; content remains scrollable.
+- All 83 Node regression files passed locally, including replacement-listener callbacks, stale own-position peers, pause/permission/completion guards and existing recording/authentication rules. Browser and Android CI/build verification, merge, Pages publication and APK delivery are pending at this preparation point. Physical-phone GPS and audible playback are not verified by these tests.
+- Safety facilities remain candidates until actual road/direction/limit evidence is verified. Zero verified zones still means no camera/road warning. Existing server deployment and operational records are unchanged.
+- The user explicitly approved updating the reviewed 15 files in the existing public repository after automatic review had blocked the earlier broad approval. The full diff against public main contains no new driver data, operational rows, private IDs or credentials. Remote publication, CI/APK and Pages results will be recorded after they complete.
+- Local browser execution could not start because browser binaries are unavailable; the standard Playwright browser download returned HTTP 403. Android SDK/Gradle and the production signing key are not present locally. These are pending verification steps, not passed tests.
+
 ## 2026-11-30 — private backup activated; server source merged
 
 - PR82 merged at `be72e65577f51ed472851a2eadd570a0f3a8e9ca` after CI 46423633474 passed (82 Node files, Chromium/WebKit and static packaging). Pages run 46424568050 succeeded. Operating Apps Script version 82 had already been deployed in place; login procedure remains unchanged.
