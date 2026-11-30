@@ -20,6 +20,7 @@ final class RoadSafetyPolicy {
         JSONObject best=null;double bestDistance=Double.POSITIVE_INFINITY;boolean bestOver=false;
         for(int i=0;i<zones.length();i++){
             JSONObject z=zones.optJSONObject(i);if(z==null)continue;
+            if("FACILITY_POINT".equals(z.optString("positionBasis")))continue;
             double zlat=z.optDouble("lat",Double.NaN),zlng=z.optDouble("lng",Double.NaN),bearing=z.optDouble("bearing",Double.NaN),limit=z.optDouble("speedLimit",Double.NaN);
             String from=z.optString("validFrom"),through=z.optString("validThrough"),type=z.optString("type");
             if(!z.optBoolean("verified")||z.optString("id").isEmpty()||z.optString("source").isEmpty()||!z.optString("route").equals(schedule.optString("route"))||!from.matches("\\d{4}-\\d{2}-\\d{2}")||!through.matches("\\d{4}-\\d{2}-\\d{2}")||date.compareTo(from)<0||date.compareTo(through)>0||!(type.equals("SCHOOL")||type.equals("CAMERA"))||!Double.isFinite(zlat)||!Double.isFinite(zlng)||Math.abs(zlat)>90||Math.abs(zlng)>180||!Double.isFinite(bearing)||bearing<0||bearing>=360||!Double.isFinite(limit)||limit<10||limit>120||Math.abs(z.optDouble("stopOrder",-1000)-order)>1)continue;

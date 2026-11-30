@@ -32,9 +32,13 @@ for(const secret of [password,hash,salt,'LegacySecret']){assert(!JSON.stringify(
 context.bus70IsMaster_=()=>true;assert.equal(context.bus70ManagerAccountList_('SYN-REQUESTER').accounts[0].empId,'');
 tables['보호시설후보DB']=sheet([['노선','상태','시설명'],['5','후보','합성학교'],['23','후보','다른노선']]);
 let data=context.bus70RoadSafetyData_('5');assert.equal(data.available,false);assert.equal(data.diagnostics.reason,'DATASET_MISSING');assert.equal(data.diagnostics.candidateCount,1);assert.equal(data.zones.length,0);
+tables['보호시설후보DB']=sheet([['facilityId','노선','시설명','위도','경도','데이터기준일','출처','상태'],['SYN-FACILITY','5','합성시설','37','127','2099-01-01','https://www.data.go.kr/data/15012891/standard.do','후보']]);
+data=context.bus70RoadSafetyData_('5');assert.equal(data.available,false);assert.equal(data.advisories.length,0,'old clients receive no speakable facility payload');assert.equal(data.diagnostics.facilityCandidateCount,1);assert.equal(data.diagnostics.advisoryCount,0);
+assert.equal(context.bus70SchoolFacilityAdvisories_(tables['보호시설후보DB'],'5').length,1,'candidate source remains available for review');
 const zh=['zoneId','노선','상태','구분','명칭','위도','경도','진행방위각','제한속도','정류장순번','적용시작','적용종료','시작시각','종료시각','출처','확인일'];
 const zr=['SYN-ZONE','5','확정','SCHOOL','합성학교',37,127,0,30,3,'2099-01-01','2099-01-31','','','synthetic fixture','2099-01-01'];
 tables['안전운전구역DB']=sheet([zh,zr]);data=context.bus70RoadSafetyData_('5');assert(data.available);assert.equal(data.diagnostics.reason,'READY');
+assert.equal(data.zones.length,1);assert.equal(data.advisories.length,0);assert.equal(data.diagnostics.facilityCandidateCount,1);
 for(const [column,value,reason] of [[2,'후보','NO_VERIFIED_ZONES'],[8,'','NO_VERIFIED_ZONES'],[7,360,'NO_VERIFIED_ZONES'],[5,999,'NO_VERIFIED_ZONES'],[11,'2099-01-09','OUTSIDE_VALIDITY'],[12,'08:00','NO_VERIFIED_ZONES']]){const old=zr[column];zr[column]=value;data=context.bus70RoadSafetyData_('5');assert.equal(data.available,false);assert.equal(data.diagnostics.reason,reason);zr[column]=old;}
 data=context.bus70RoadSafetyData_('5');const count=audits.length;context.bus70RoadSafetyAudit_('SYN-PRINCIPAL','5',data);context.bus70RoadSafetyAudit_('SYN-PRINCIPAL','5',data);assert.equal(audits.length,count+1);
 assert(!JSON.stringify(audits.at(-1)).includes('합성학교'),'readiness logs contain counts rather than location records');

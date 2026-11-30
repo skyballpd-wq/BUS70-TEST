@@ -28,6 +28,12 @@ let result=safety.evaluate(input);assert(result.warning.overspeed);assert(result
 assert(!safety.evaluate(input,result.state).notify);assert(safety.evaluate({...input,now:now+21000,position:{...input.position,timestamp:now+21000}},result.state).notify);
 for(const changed of [{active:false},{data:{zones:[{...zone,verified:false}]}},{data:{zones:[{...zone,validThrough:'2099-01-09'}]}},{stopOrder:8},{navigation:{...nav,retained:true}},{position:{...input.position,coords:{...input.position.coords,latitude:null}}},{position:{...input.position,coords:{...input.position.coords,heading:360}}},{position:{...input.position,timestamp:now-7000}},{position:{...input.position,coords:{...input.position.coords,heading:180}}},{position:{...input.position,coords:{...input.position.coords,accuracy:100}}},{data:{zones:[{...zone,speedLimit:null}]}},{data:{zones:[{...zone,startMinute:0,endMinute:60}]}}])assert.equal(safety.evaluate({...input,...changed}).warning,null,JSON.stringify(changed));
 const normal=safety.evaluate({...input,position:{...input.position,coords:{...input.position.coords,speed:5}}});assert(!normal.warning.overspeed);assert(normal.notify,'advance warning also below limit');
+const facility={id:'SYN-FACILITY',route:'5',type:'SCHOOL_FACILITY',positionBasis:'FACILITY_POINT',lat:37.0001,lng:127,source:'https://www.data.go.kr/data/15012891/standard.do',dataDate:'2099-01-01'};
+const mixed=safety.evaluate({...input,data:{zones:[zone],advisories:[facility]}});assert.equal(mixed.warning.id,zone.id,'nearby facility cannot replace verified road warning');
+for(const changedZone of [{...zone,positionBasis:'FACILITY_POINT'},{...zone,type:'SCHOOL_FACILITY'},{...zone,verified:false},{...zone,validThrough:'2099-01-09'}]){
+ const noFallback=safety.evaluate({...input,data:{zones:[changedZone],advisories:[facility]}});
+ assert.equal(noFallback.warning,null);assert.equal(noFallback.notify,false,'rejected zone never falls back to a nearby facility');
+}
 const html=fs.readFileSync('index.html','utf8');const body=html.slice(html.indexOf('  async function saveManagerDay()'),html.indexOf('  function loadTesseract()'));
 const fields={managerSave:{disabled:false},managerDate:{value:scope.date},managerRoute:{value:'5'},managerShift:{value:'B'},managerCrossRoute:{checked:false},managerCrossRouteReason:{value:''}};
 const assignments=[{sequence:1,driverId:'TEST-DRIVER',vehicleId:'TEST-CAR'}],data={date:scope.date,route:'5',assignments:assignments.map(a=>({...a,shift:'B',dispatchId:'UNCHANGED'}))};

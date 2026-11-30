@@ -5,7 +5,7 @@ const scope={route:'5',date:'2099-01-10',dispatchId:'TEST-D',vehicleId:'TEST-V',
 let state={};for(let i=0;i<5;i++)state=h.sample(state,scope,{configured:true,matchedIndex:i,timestamp:now+i*60000},now+i*60000);
 const front={side:'front',rank:1,vehicle:'TEST-F',driverName:'시험앞기사',vehicleNo:'시험00가9001',fresh:true,age:3,stopGap:2};
 let models=['front','rear'].map(side=>h.model(side,{plannedFrontGapMinutes:8,plannedRearGapMinutes:9},{},[front],state));
-assert.equal(models[0].comparison.targetStops,8);assert.equal(models[0].comparison.estimatedMinutes,2);assert.equal(models[0].comparison.status,'close');assert.match(models[0].identity,/9001호 · 시험앞기사/);
+assert.equal(models[0].comparison.targetStops,8);assert.equal(models[0].comparison.estimatedMinutes,2);assert.equal(models[0].comparison.status,'close');assert.equal(models[0].identity,'9001호');
 // No voice from a peer without a source observation timestamp.
 assert.equal(h.warning(models,state,now,true),null);assert.equal(h.warning(models,state,now+180000,true),null);
 assert.equal(h.sample(state,{...scope,trip:6},{configured:true,matchedIndex:1,timestamp:now},now).samples.length,0);
@@ -19,11 +19,11 @@ fleet={...fleet,lastCrossCheck:ref,crossCheck:{error:'GBIS_HTTP_429'}};
 assert.equal(cockpit.ringPeers(path,fleet,nav,scope,now+90000)[0].fresh,false);
 assert.equal(cockpit.ringPeers(path,fleet,nav,scope,now+181000).length,0);
 assert.equal(cockpit.ringPeers(path,fleet,nav,{...scope,date:'2099-01-11'},now).length,0);
-// A route-derived heading may support a facility proximity notice, never a
-// numeric limit or an assertion that any CCTV is an enforcement camera.
+// Legacy facility payloads cannot trigger speech, even directly ahead on the
+// stop-to-stop line: that line is not verified road geometry.
 const facility={id:'SYN-S',route:'5',type:'SCHOOL_FACILITY',positionBasis:'FACILITY_POINT',lat:37.0009,lng:127,source:'https://www.data.go.kr/data/15012891/standard.do',dataDate:'2099-01-01'};
 const input={active:true,now,scope,position:{timestamp:now,coords:{latitude:37,longitude:127,accuracy:5,speed:8,heading:null}},navigation:{configured:true,timestamp:now,heading:0,nearestDistanceM:3,matchedIndex:0,path:{stops:[{lat:37,lng:127},{lat:37.002,lng:127}]}},data:{zones:[],advisories:[facility]}};
-let result=safety.evaluate(input);assert(result.notify);assert(result.warning.advisory);assert.doesNotMatch(result.message,/30|단속|범칙금/);safety.notified(result,now);assert(!safety.evaluate({...input,now:now+1000},result.state).notify);
+let result=safety.evaluate(input);assert(!result.notify);assert.equal(result.warning,null);assert.equal(result.message,undefined);assert(!safety.readiness(input.data).ready);
 for(const altered of [{position:{...input.position,timestamp:now-7000}},{navigation:{...input.navigation,retained:true}},{navigation:{...input.navigation,heading:180}},{scope:{...scope,route:'23'}},{data:{advisories:[{...facility,lng:127.01}]}},{data:{advisories:[{...facility,dataDate:'2090-01-01'}]}}])assert(!safety.evaluate({...input,...altered}).notify);
 // Server scope: preserve authoritative gaps and reject cross-route legacy rows.
 const tables={},cache=new Map(),table=rows=>({getLastRow:()=>rows.length,getDataRange:()=>({getDisplayValues:()=>rows})});
@@ -39,8 +39,8 @@ schedule.trips=[{trip:1,startTime:'05:00',publishedStartTime:'04:58',plannedRear
 c.bus70LiveLocationCache_=()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)});c.bus70AuthDispatchRoute_=(r,m)=>r[m['노선']];
 tables['기사DB']=table([['driverId','성명','사원번호','전화번호'],['SYN-A','시험오전','PRIVATE','PRIVATE'],['SYN-B','시험오후','PRIVATE','PRIVATE']]);tables['차량DB']=table([['vehicleId','차량번호'],['SYN-V','시험00가9001']]);
 tables['배차DB']=table([['dispatchId','날짜','근무조','순차','기사ID','차량ID','노선','상태'],['SYN-DA',scope.date,'A',1,'SYN-A','SYN-V','5','확정'],['SYN-DB',scope.date,'B',1,'SYN-B','SYN-V','5','확정']]);
-const roster=c.bus70LiveRoster_('5',scope.date,{dispatchId:'SYN-DB'},{});assert.equal(roster[0].driverName,'시험오후');assert(!JSON.stringify(roster).includes('PRIVATE'));cache.clear();
-const runs={[JSON.stringify(['SYN-A','SYN-DA','SYN-V',1])]:{running:true}};assert.equal(c.bus70LiveRoster_('5',scope.date,{dispatchId:'SYN-DB'},runs)[0].driverName,'시험오전','actual run log outranks scheduled shift');
+const roster=c.bus70LiveRoster_('5',scope.date,{dispatchId:'SYN-DB'},{});assert.equal(roster[0].driverName,undefined);assert.equal(roster[0].identityBasis,'CONFIRMED_DISPATCH');assert(!JSON.stringify(roster).includes('PRIVATE'));cache.clear();
+const runs={[JSON.stringify(['SYN-A','SYN-DA','SYN-V',1])]:{running:true}};assert.equal(c.bus70LiveRoster_('5',scope.date,{dispatchId:'SYN-DB'},runs)[0].identityBasis,'RUN_LOG','actual run log outranks scheduled shift');assert.equal(c.bus70LiveRoster_('5',scope.date,{dispatchId:'SYN-DB',managerView:true},runs)[0].driverName,'시험오전','authorized manager keeps operational identity');
 console.log('Field headways, stale colours, route/shift identity, cooldown, schedule isolation and public facility guidance passed');
 // The approved general CCTV feed is a connection inspection, never automatic
 // speed enforcement. Credentials/raw values cannot enter logs, cache or audit.

@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 96
-        versionName "0.96-field-gps-guidance"
+        versionCode 97
+        versionName "0.97-verified-road-guidance"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }

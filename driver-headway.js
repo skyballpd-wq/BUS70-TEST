@@ -133,7 +133,7 @@
     const plannedDriver=noPlannedRear?[]:(fleet.roster||[]).filter(r=>Number(r.sequence)===Number(seq));
     const previous=state.neighbours?.[side],remembered=previous&&state.now-previous.at<=180000?previous.peer:null;
     const person=peer||remembered||(plannedDriver.length===1?plannedDriver[0]:null);
-    const name=person?.driverName||'기사 확인 중',plate=person?.vehicleNo||'';
+    const plate=person?.vehicleNo||'';
     const digits=String(plate).match(/(\d{4})\s*$/),vehicle=digits?digits[1]+'호':plate?'차량 확인 중':'차량 대기';
     const c=comparison(peer,planned,state),gap=observedGap(peer,side,state);
     const fresh=peer&&peer.fresh!==false;
@@ -146,7 +146,7 @@
     const plannedPlate=plannedMismatch?String(plannedDriver[0].vehicleNo||'').match(/(\d{4})\s*$/):null;
     const notice=peer?.fresh===false?'마지막 위치 '+peer.age+'초 전':!peer&&remembered?'마지막 관측 '+Math.max(0,Math.floor((state.now-previous.at)/1000))+'초 전':plannedMismatch?'예정 '+(plannedPlate?plannedPlate[1]+'호':'차량')+' · 관측 다름':previous?.changedUntil>state.now?'관측 차량 변경':'';
     const noPeer=noPlannedRear&&!peer&&!remembered;
-    return {side,peer,second,planned,comparison:c,identity:noPeer?'예정 뒷차 없음':vehicle+' · '+name,
+    return {side,peer,second,planned,comparison:c,identity:noPeer?'예정 뒷차 없음':vehicle,
       noPlannedRear,finalDirection,ambiguous:Boolean(sameStop||peer?.positionDisagreement),basis:noPeer?'실시간 위치 별도 확인':peer?.positionDisagreement?'차량·앱 위치 차이':phone?'앱 GPS · '+(gap?'통과시각 비교':'시간 수집 중'):reason,distanceNotice:!sameStop&&fresh&&peer.stopGap<=2?'거리 가까움 · '+peer.stopGap+'정류장':'',
       identityBasis:peer?(peer.fresh===false?'마지막':'관측'):remembered?'마지막':'예정',notice,observedGap:gap,
       plannedLine:noPlannedRear?finalDirection+' 막차 · 뒷차 없음':(numeric(planned)?planned+'분':'—분')+' · '+(c.targetStops===null?'환산 대기':'약'+c.targetStops+'정류장'),
@@ -164,7 +164,7 @@
       const top=doc.createElement('div');top.className='headway-title';top.textContent=m.ambiguous?(m.side==='front'?'앞쪽 위치':'뒤쪽 위치'):m.side==='front'?'앞차':'뒷차';
       const row=(label,text,cls)=>{const node=doc.createElement('div');node.className=cls;const tag=doc.createElement('span');tag.className='headway-row-label';tag.textContent=label;const value=doc.createElement('span');value.textContent=text;node.append(tag,value);return node;};
       const planned=row('예정',m.plannedLine,'headway-planned'),actual=row('관측',m.actualLine,'headway-actual');
-      const identity=doc.createElement('span');identity.className='headway-identity';identity.textContent=(m.identityBasis==='예정'&&!m.noPlannedRear?'예정 ':'')+m.identity;identity.title=m.identityBasis+' 차량 · 기사명은 등록된 배차 정보 기준';
+      const identity=doc.createElement('span');identity.className='headway-identity';identity.textContent=(m.identityBasis==='예정'&&!m.noPlannedRear?'예정 ':'')+m.identity;identity.title=m.identityBasis+' 차량';
       const crowd=doc.createElement('span');crowd.className='headway-crowding';crowd.textContent=m.crowding==='미수신'?'혼잡 미수신':m.crowding;crowd.title='혼잡도';crowd.dataset.level=m.crowding;
       const meta=doc.createElement('div');meta.className='headway-meta';meta.append(identity,crowd);item.append(top,planned,actual,meta);
       if(m.basis){const basis=doc.createElement('small');basis.className='headway-basis';basis.textContent=(m.distanceNotice?'거리 주의 · ':'')+m.basis.replace('통과시각 관측 중','시간 관측 중');basis.title=m.basis;item.append(basis);}
