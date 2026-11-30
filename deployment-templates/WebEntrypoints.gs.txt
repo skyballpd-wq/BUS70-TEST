@@ -1,0 +1,23 @@
+// Replace the existing doGet/doPost functions in private Code.gs.
+// Do not add duplicate entrypoints. Preserve every other private function.
+function doGet(e) {
+  const p = e && e.parameter || {};
+  const action = String(p.action || 'ping').trim();
+  if (action !== 'ping') return jsonOutput_({ok:false,error:'AUTH_REQUIRED',message:'로그인 후 앱에서 조회하세요.'});
+  return jsonOutput_({ok:true,api:typeof API_VERSION === 'undefined' ? 'BUS70' : API_VERSION,serverRelease:'v89.12-server1',serverTime:formatDateTime_(new Date())});
+}
+
+function doPost(e) {
+  let body;
+  try {
+    body = JSON.parse(e && e.postData && e.postData.contents || '');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('INVALID_BODY');
+  } catch (ignore) {
+    return jsonOutput_({ok:false,error:'INVALID_REQUEST',message:'요청 형식을 확인하세요.'});
+  }
+  try {
+    return jsonOutput_(bus70AuthAction_(body));
+  } catch (ignore) {
+    return jsonOutput_({ok:false,error:'SERVER_ERROR',message:'요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도하세요.'});
+  }
+}

@@ -135,15 +135,17 @@ function bus70AuthAction_(body) {
   if (action === 'driverRunLogSave') return bus70DriverRunLogSave_(body, driverId);
   if (action === 'driverLiveLocationSave') return bus70DriverLiveLocationSave_(body, driverId);
   if (action === 'driverLiveLocations') return bus70DriverLiveLocations_(body, driverId);
-  if (action === 'route5ReferenceData' || action === 'route70ReferenceData') {
+  // Legacy envelopes must enforce the same roster authorization as direct calls.
+  const referenceAction = ['managerAccountList','managerAccountUpsert','managerDispatchBootstrap','saveManagerDispatchDay','masterAdminBootstrap','masterStaffUpsert','masterDriverUpsert'].indexOf(action) >= 0 ? String(body.operation || action).trim() : action;
+  if (referenceAction === 'route5ReferenceData' || referenceAction === 'route70ReferenceData') {
     // Full reference rosters are for dispatch administration. Driver schedule
     // calculations call the internal helpers directly and return only own trips.
     if (typeof bus70IsManager_ !== 'function' || !bus70IsManager_(driverId)) {
       return {ok:false,error:'FORBIDDEN',message:'전체 배차 기준자료는 관리자만 조회할 수 있습니다.'};
     }
     const requester=apiGetDriver_(driverId);
-    if (action === 'route5ReferenceData' && typeof bus70Route5ReferenceData_ === 'function') return bus70Route5ReferenceData_(body.date,requester&&requester.driver);
-    if (action === 'route70ReferenceData' && typeof bus70Route70ReferenceData_ === 'function') return bus70Route70ReferenceData_(body.date,requester&&requester.driver);
+    if (referenceAction === 'route5ReferenceData' && typeof bus70Route5ReferenceData_ === 'function') return bus70Route5ReferenceData_(body.date,requester&&requester.driver);
+    if (referenceAction === 'route70ReferenceData' && typeof bus70Route70ReferenceData_ === 'function') return bus70Route70ReferenceData_(body.date,requester&&requester.driver);
   }
   if (action === 'validateDispatchBoard' || action === 'registerDispatchBoard') {
     return bus70BoardAction_(body, driverId);
