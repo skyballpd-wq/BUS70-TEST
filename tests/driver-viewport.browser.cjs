@@ -158,7 +158,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    // never call the application's fitter from the test to conceal a missed event.
    let responsive=false;
    for(let attempt=0;attempt<100&&!responsive;attempt++){
-    responsive=await page.evaluate(()=>{const p=document.querySelector('.driver-live-primary'),r=document.getElementById('driverTripProgressRing').getBoundingClientRect(),grid=getComputedStyle(p).display==='grid';return Math.abs(r.width/r.height-(grid?1.25:1))<.01&&(grid||p.style.height==='auto');});
+    responsive=await page.evaluate(()=>{const p=document.querySelector('.driver-live-primary'),r=document.getElementById('driverTripProgressRing').getBoundingClientRect(),grid=getComputedStyle(p).display==='grid';return Math.abs(r.width/r.height-(grid?1.25:1))<.01&&(grid||p.style.height==='auto')&&scrollX===0;});
     if(!responsive)await new Promise(resolve=>setTimeout(resolve,20));
    }
    assert(responsive,label+' refits circle/ellipse after the native resize event');
