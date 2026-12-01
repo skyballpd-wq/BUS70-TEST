@@ -1,3 +1,11 @@
+## 2026-12-01 — speech routing update published; Android 99 delivered
+
+- PR84 merged with expected head `65522148bbd840a689652beff4b75012b7205af8` at `bab27fc632efc61da99ed22379bb81e42746c86e`. The merged tree `d69d08c4c0ecb660475acbc603cad42481646c1a` equals the reviewed and tested tree.
+- All 84 Node regression files passed. Browser workflow 46552928204 passed Chromium/WebKit checks; Android unit/signed build 46552892122 and emulator instrumentation 46552892053 passed. The emulator report includes the new speech audio mapping/focus tests (9 device tests total). No physical sound-pressure or handset listening test was performed.
+- Pages workflow 46553401843 succeeded. Public index.html and sw.js returned HTTP 200 and matched the reviewed source bytes. Web v89.14 is published at the existing URL.
+- Fixed-signed APK versionCode 99 / versionName `0.99-unified-speech-volume`, package `kr.bus70.driver`, passed APK v2 signature/content verification and matches the installed v98 signing certificate. APK SHA-256: `b1fb1d5878747eb1ffa40614aeec3c03df1f3f5bfd1bdfe410100001e366baa4`. The private installation file is available for an in-place update.
+- Handset volume remains pending user verification. This patch corrects the inconsistent speech stream and adds playback diagnostics; it does not establish that the reported low volume is fully resolved. The actual road-warning evidence gates and current operating server remain unchanged.
+
 ## 2026-12-01 — unified speech volume prepared after handset feedback
 
 - The user installed Android 98 but reports very quiet guidance even at maximum phone volume. This remains an unresolved physical-device issue; previous build/test success did not establish audible output.
