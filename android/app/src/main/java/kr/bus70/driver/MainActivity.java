@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
             JSONObject result=new JSONObject().put("state",state).put("reason",reason)
                 .put("versionCode",getPackageManager().getPackageInfo(getPackageName(),0).versionCode)
                 .put("accepted",!"failed".equals(state))
+                .put("speechBoostState",safetyTestVoice==null?"":safetyTestVoice.boostState())
                 .put("mediaVolume",audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
                 .put("mediaMax",audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC))
                 .put("alarmVolume",audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
@@ -82,7 +83,15 @@ public class MainActivity extends Activity {
             callback("bus70SafetyVoiceTest",result);
         }catch(Exception ignored){}
     }
+    private void speechAudioSettingsResult(){
+        try{callback("bus70SpeechAudioSettings",new JSONObject().put("enabled",new NativeStore(this).speechBoost()));}catch(Exception ignored){}
+    }
     public final class Bridge {
+        @JavascriptInterface public void speechAudioSettings(){runOnUiThread(()->{if(trustedNoticePage())speechAudioSettingsResult();});}
+        @JavascriptInterface public void setSpeechBoost(boolean enabled){runOnUiThread(()->{
+            if(!trustedNoticePage()||!hasWindowFocus()||isFinishing()||isDestroyed())return;
+            new NativeStore(MainActivity.this).speechBoost(enabled);speechAudioSettingsResult();
+        });}
         @JavascriptInterface public void setOperationsNoticeSession(String owner){runOnUiThread(()->{if(!trustedNoticePage())return;noticeGeneration++;if(safetyTestVoice!=null)safetyTestVoice.stopNotice();operationsNoticeOwner=owner==null?"":owner;});}
         @JavascriptInterface public void stopOperationsNotice(){runOnUiThread(()->{if(trustedNoticePage()){noticeGeneration++;if(safetyTestVoice!=null)safetyTestVoice.stopNotice();}});}
         @JavascriptInterface public void speakOperationsNotice(String json){runOnUiThread(()->{

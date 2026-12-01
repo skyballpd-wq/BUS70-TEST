@@ -25,6 +25,7 @@ import java.util.Locale;
 
 public class AlarmPlaybackService extends Service implements TextToSpeech.OnInitListener {
     private static final String CHANNEL="bus70_driver_alarm"; private TextToSpeech tts; private Ringtone ringtone; private JSONObject alarm; private String speechId=""; private boolean ttsReady=false,speakPending=false,active=false; private final Handler handler=new Handler(Looper.getMainLooper());
+    private SpeechBoost boost;
     private AudioManager audio; private AudioFocusRequest focus; private boolean focused;
     @Override public void onCreate(){super.onCreate();createChannel();audio=getSystemService(AudioManager.class);focus=SpeechAudio.focus(change->{if(change<0)stopPlayback();},handler);tts=new TextToSpeech(this,this);}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
@@ -54,7 +55,8 @@ public class AlarmPlaybackService extends Service implements TextToSpeech.OnInit
         try{
             if(audio==null||audio.getStreamVolume(AudioManager.STREAM_MUSIC)==0||audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){stopPlayback();return;}
             focused=true;speakPending=false;speechId=AlarmPolicy.receiptKey(alarm);
-            if(tts.speak(alarm.optString("message"),TextToSpeech.QUEUE_FLUSH,SpeechAudio.parameters(),speechId)!=TextToSpeech.SUCCESS)stopPlayback();
+            boost=SpeechBoost.open(audio,new NativeStore(this).speechBoost());
+            if(tts.speak(alarm.optString("message"),TextToSpeech.QUEUE_FLUSH,boost.parameters(),speechId)!=TextToSpeech.SUCCESS)stopPlayback();
         }catch(RuntimeException error){stopPlayback();}
     }
     @Override public void onInit(int status){
@@ -69,7 +71,7 @@ public class AlarmPlaybackService extends Service implements TextToSpeech.OnInit
         });
         if(active&&speakPending)speak();
     }
-    private void clearPlayback(){active=false;speakPending=false;speechId="";handler.removeCallbacksAndMessages(null);if(ringtone!=null&&ringtone.isPlaying())ringtone.stop();if(tts!=null)tts.stop();if(focused){focused=false;audio.abandonAudioFocusRequest(focus);}Vibrator v=(Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null)v.cancel();}
+    private void clearPlayback(){active=false;speakPending=false;speechId="";handler.removeCallbacksAndMessages(null);if(ringtone!=null&&ringtone.isPlaying())ringtone.stop();if(tts!=null)tts.stop();if(boost!=null){boost.close();boost=null;}if(focused){focused=false;audio.abandonAudioFocusRequest(focus);}Vibrator v=(Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null)v.cancel();}
     private void stopPlayback(){clearPlayback();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
     @Override public void onDestroy(){clearPlayback();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}

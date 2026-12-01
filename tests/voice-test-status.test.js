@@ -13,4 +13,7 @@ c.window.bus70SafetyVoiceTest({...data,state:'completed'});assert.match(result.t
 safety.textContent='최신 위치 확인 중';assert.match(result.textContent,/음성 재생 완료/,'GPS refresh must not replace the separate test result');
 c.window.bus70SafetyVoiceTest({...data,state:'failed',reason:'focus'});assert.match(result.textContent,/다른 앱이 오디오 사용 중/);assert.doesNotMatch(result.textContent,/재생 완료/);
 c.window.bus70SafetyVoiceTest({accepted:true});assert.match(result.textContent,/재생 요청 접수/,'legacy queued acknowledgement is not playback confirmation');
+c.window.bus70SafetyVoiceTest({...data,state:'started',speechBoostState:'ready'});assert.match(result.textContent,/강조 처리 연결\(\+6 dB\)/);
+c.window.bus70SafetyVoiceTest({...data,state:'started',speechBoostState:'unsupported'});assert.match(result.textContent,/기기 강조 미지원, 기본 음성 재생/);assert.doesNotMatch(result.textContent,/\+6 dB/);
+c.window.bus70SafetyVoiceTest({...data,state:'completed',speechBoostState:'off'});assert.match(result.textContent,/음성 강조 꺼짐/);
 console.log('voice test state rendering passed');

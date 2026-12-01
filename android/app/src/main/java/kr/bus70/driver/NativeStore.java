@@ -28,6 +28,8 @@ final class NativeStore {
     String testAlarm() { return prefs.getString("testAlarm", "{}"); }
     void testAlarm(String json) { prefs.edit().putString("testAlarm", json).apply(); }
     String soundUri() { return prefs.getString("soundUri", ""); }
+    boolean speechBoost() { return prefs.getBoolean("speechBoost", true); }
+    void speechBoost(boolean enabled) { prefs.edit().putBoolean("speechBoost", enabled).apply(); }
     String soundName() { return prefs.getString("soundName", "휴대폰 기본 알람음"); }
     void sound(String uri, String name) { prefs.edit().putString("soundUri", uri).putString("soundName", name).apply(); }
     boolean locationTracking() { return prefs.getBoolean("locationTracking", false); }

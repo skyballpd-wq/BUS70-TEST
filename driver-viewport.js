@@ -7,7 +7,24 @@
   const resized=()=>{if(!resizeQueued){resizeQueued=true;root.requestAnimationFrame(()=>{resizeQueued=false;fitPanel?.();});}};
   root.addEventListener?.('resize',resized);
   let wasLandscape=root.innerWidth>root.innerHeight;
-  root.addEventListener?.('resize',()=>{const landscape=root.innerWidth>root.innerHeight;if(landscape!==wasLandscape){wasLandscape=landscape;const p=root.document?.querySelector('.driver-live-primary');if(p){const r=p.getBoundingClientRect();if(r.top<=0&&r.bottom>0)root.requestAnimationFrame(()=>{fitPanel?.();root.requestAnimationFrame(()=>root.scrollTo({top:Math.max(0,root.scrollY+p.getBoundingClientRect().top),behavior:'instant'}));});}}});
+  root.addEventListener?.('resize',()=>{
+    const landscape=root.innerWidth>root.innerHeight;
+    if(landscape===wasLandscape)return;
+    wasLandscape=landscape;
+    const p=root.document?.querySelector('.driver-live-primary');
+    // Do not undo an intentional pinch zoom or jump away from records/settings.
+    if(!p||p.classList.contains('inactive')||(root.visualViewport?.scale||1)>1.01)return;
+    const r=p.getBoundingClientRect();
+    if(r.top<=0&&r.bottom>0)root.requestAnimationFrame(()=>{
+      fitPanel?.();
+      root.requestAnimationFrame(()=>{
+        if(!p.isConnected||p.classList.contains('inactive')||(root.visualViewport?.scale||1)>1.01)return;
+        // Omitting left keeps WebView's previous horizontal scroll offset,
+        // leaving the date, departure time and front vehicle off screen.
+        root.scrollTo({left:0,top:Math.max(0,root.scrollY+p.getBoundingClientRect().top),behavior:'instant'});
+      });
+    });
+  });
   root.visualViewport?.addEventListener('resize',resized);
   function element(doc,tag,cls,text){const node=doc.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node;}
   function safetySummary(text){
