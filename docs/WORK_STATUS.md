@@ -1,3 +1,11 @@
+## 2026-12-01 — unified speech volume prepared after handset feedback
+
+- The user installed Android 98 but reports very quiet guidance even at maximum phone volume. This remains an unresolved physical-device issue; previous build/test success did not establish audible output.
+- Android 99 (`0.99-unified-speech-volume`) now routes every native spoken message, including preparation/completion announcements and the voice test, through explicit media audio attributes and STREAM_MUSIC with utterance volume 1.0. Previously alarm announcements used alarm volume, while hardware buttons and the navigation test used media. This is a confirmed code inconsistency, not proof of the handset's complete root cause. Alarm chimes retain their alarm stream; device volume and output-device selection are never forced.
+- Speech requests transient focus to ask competing media to pause. Muted media, denied focus, unsupported Korean TTS and enqueue failures remain failures. Existing GPS/evidence/notification enablement checks and unverified-zone suppression are preserved.
+- Web v89.14 has a separate persistent voice-test result showing queued, started, completed or failed state from native callbacks, media/alarm levels and connected external audio device categories. Connected-device presence is not reported as the actual output route. These diagnostics contain no device identifiers and are not sent to the server. Playback callbacks do not prove perceived loudness.
+- All 84 Node regression files passed locally. New Android instrumentation checks exercise the platform's media-volume mapping and matching focus configuration. Android unit/build/instrumentation CI, browser CI, merge, Pages publication and APK verification are pending at this preparation point. No operational records or Apps Script server changes are part of this patch.
+
 ## 2026-12-01 — web v89.13 published; Android 98 verified and delivered
 
 - Following the user's explicit approval of the reviewed public update, PR83 was merged with expected head `b431feb7d286be59d8fe848a92969ed3560b9b64`. Merge commit: `68d5328ece40f5b0fda9a6d4ca3bd204076c9414`. The merged tree equals the reviewed and tested tree.

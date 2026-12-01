@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 98
-        versionName "0.98-location-audio-recovery"
+        versionCode 99
+        versionName "0.99-unified-speech-volume"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }
