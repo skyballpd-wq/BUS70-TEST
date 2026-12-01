@@ -30,11 +30,12 @@ public class MainActivity extends Activity {
     private String geoOrigin;
     private boolean startLocationAfterPermission;
     private ArrivalVoice safetyTestVoice;
+    private long voiceTestGeneration;
     private long lastDriverGuidanceAt;
     private String operationsNoticeOwner="";
     private long noticeGeneration;
     @Override protected void onCreate(Bundle state){super.onCreate(state);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);photoChooser=new AccidentPhotoChooser(this);web=new WebView(this);SystemBarLayout.install(this,web);WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setGeolocationEnabled(true);settings.setAllowFileAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,android.webkit.WebResourceRequest request){Uri uri=request.getUrl();if("https".equals(uri.getScheme())&&"skyballpd-wq.github.io".equals(uri.getHost())&&uri.getPath().startsWith("/BUS70-TEST/"))return false;startActivity(new Intent(Intent.ACTION_VIEW,uri));return true;}});web.setWebChromeClient(new WebChromeClient(){@Override public boolean onShowFileChooser(WebView view,android.webkit.ValueCallback<Uri[]> callback,WebChromeClient.FileChooserParams params){Uri current=Uri.parse(view.getUrl()==null?"":view.getUrl());if(!"https".equals(current.getScheme())||!"skyballpd-wq.github.io".equals(current.getHost())||!current.getPath().startsWith("/BUS70-TEST/")){callback.onReceiveValue(null);return true;}return photoChooser.open(callback,params);}@Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){if(locationAllowed()){callback.invoke(origin,true,false);return;}geoOrigin=origin;geoCallback=callback;requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_PERMISSIONS);}});web.addJavascriptInterface(new Bridge(),"Bus70Android");web.loadUrl("https://skyballpd-wq.github.io/BUS70-TEST/");}
-    @Override protected void onPause(){noticeGeneration++;if(safetyTestVoice!=null)safetyTestVoice.stopNotice();super.onPause();}
+    @Override protected void onPause(){voiceTestGeneration++;noticeGeneration++;if(safetyTestVoice!=null)safetyTestVoice.stopNotice();super.onPause();}
     @Override protected void onDestroy(){if(photoChooser!=null)photoChooser.cancel();if(safetyTestVoice!=null)safetyTestVoice.close();super.onDestroy();}
     @Override protected void onResume(){super.onResume();cleanupLegacyCalendar();if(web!=null)web.postDelayed(()->{NativeStore store=new NativeStore(this);sendLocationStatus(true,store.locationTracking()&&DriverLocationService.running,null);},250);}
     private void cleanupLegacyCalendar(){if(calendarAllowed())try{CalendarSync.migrateLegacy(this);}catch(Exception e){Toast.makeText(this,"이전 운행 알림 정리에 실패했습니다. 캘린더 권한을 확인해 주세요.",Toast.LENGTH_LONG).show();}}
@@ -59,6 +60,28 @@ public class MainActivity extends Activity {
 
     private boolean trustedNoticePage(){Uri page=Uri.parse(web.getUrl()==null?"":web.getUrl());return "https".equals(page.getScheme())&&"skyballpd-wq.github.io".equals(page.getHost())&&page.getPath()!=null&&page.getPath().startsWith("/BUS70-TEST/");}
     private void noticeResult(String id,boolean done){try{callback("bus70OperationsNoticeResult",new JSONObject().put("requestId",id).put("state",done?"DONE":"FAILED"));}catch(Exception ignored){}}
+    private void voiceTestResult(String state,String reason){
+        try{
+            android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
+            java.util.Set<String> outputs=new java.util.LinkedHashSet<>();
+            for(android.media.AudioDeviceInfo device:audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)){
+                int type=device.getType();
+                if(type==android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||type==android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO||type==android.media.AudioDeviceInfo.TYPE_BLE_HEADSET||type==android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER)outputs.add("블루투스");
+                else if(type==android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET||type==android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES)outputs.add("이어폰");
+                else if(type==android.media.AudioDeviceInfo.TYPE_USB_DEVICE||type==android.media.AudioDeviceInfo.TYPE_USB_HEADSET)outputs.add("USB 오디오");
+            }
+            JSONObject result=new JSONObject().put("state",state).put("reason",reason)
+                .put("versionCode",getPackageManager().getPackageInfo(getPackageName(),0).versionCode)
+                .put("accepted",!"failed".equals(state))
+                .put("mediaVolume",audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+                .put("mediaMax",audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC))
+                .put("alarmVolume",audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
+                .put("alarmMax",audio.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM))
+                .put("communicationMode",audio.getMode()!=android.media.AudioManager.MODE_NORMAL)
+                .put("connectedOutputs",new org.json.JSONArray(outputs));
+            callback("bus70SafetyVoiceTest",result);
+        }catch(Exception ignored){}
+    }
     public final class Bridge {
         @JavascriptInterface public void setOperationsNoticeSession(String owner){runOnUiThread(()->{if(!trustedNoticePage())return;noticeGeneration++;if(safetyTestVoice!=null)safetyTestVoice.stopNotice();operationsNoticeOwner=owner==null?"":owner;});}
         @JavascriptInterface public void stopOperationsNotice(){runOnUiThread(()->{if(trustedNoticePage()){noticeGeneration++;if(safetyTestVoice!=null)safetyTestVoice.stopNotice();}});}
@@ -97,12 +120,16 @@ public class MainActivity extends Activity {
             try{callback("bus70DriverGuidanceResult",new JSONObject().put("requestId",requestId).put("accepted",accepted));}catch(Exception ignored){}
         });}
         @JavascriptInterface public void testSafetyVoice(){runOnUiThread(()->{
+            if(!trustedNoticePage()||!hasWindowFocus()||isFinishing()||isDestroyed())return;
             if(safetyTestVoice==null)safetyTestVoice=new ArrivalVoice(MainActivity.this);
+            final long generation=++voiceTestGeneration;
             web.postDelayed(new Runnable(){int attempts=0;@Override public void run(){
-                if(isFinishing()||isDestroyed())return;
+                if(generation!=voiceTestGeneration||!trustedNoticePage()||!hasWindowFocus()||isFinishing()||isDestroyed())return;
                 if(!safetyTestVoice.ready()&&attempts++<15){web.postDelayed(this,200);return;}
-                boolean accepted=safetyTestVoice.speak("안전운전 음성 시험입니다.");
-                try{callback("bus70SafetyVoiceTest",new JSONObject().put("accepted",accepted).put("mediaVolume",((android.media.AudioManager)getSystemService(AUDIO_SERVICE)).getStreamVolume(android.media.AudioManager.STREAM_MUSIC)).put("mediaMax",((android.media.AudioManager)getSystemService(AUDIO_SERVICE)).getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)));}catch(Exception ignored){}
+                boolean accepted=safetyTestVoice.speakTest("안전운전 음성 시험입니다. 실제 운행 안내도 같은 미디어 음량으로 재생됩니다.",state->runOnUiThread(()->{
+                    if(generation==voiceTestGeneration&&trustedNoticePage())voiceTestResult(state,"");
+                }));
+                voiceTestResult(accepted?"queued":"failed",safetyTestVoice.failure());
             }},200);
         });}
         @JavascriptInterface public void exportDispatchImage(String requestId,String action,String name,String base64){runOnUiThread(()->{

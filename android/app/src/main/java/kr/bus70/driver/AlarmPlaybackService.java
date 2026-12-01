@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.AudioFocusRequest;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -23,7 +25,8 @@ import java.util.Locale;
 
 public class AlarmPlaybackService extends Service implements TextToSpeech.OnInitListener {
     private static final String CHANNEL="bus70_driver_alarm"; private TextToSpeech tts; private Ringtone ringtone; private JSONObject alarm; private String speechId=""; private boolean ttsReady=false,speakPending=false,active=false; private final Handler handler=new Handler(Looper.getMainLooper());
-    @Override public void onCreate(){super.onCreate();createChannel();tts=new TextToSpeech(this,this);}
+    private AudioManager audio; private AudioFocusRequest focus; private boolean focused;
+    @Override public void onCreate(){super.onCreate();createChannel();audio=getSystemService(AudioManager.class);focus=SpeechAudio.focus(change->{if(change<0)stopPlayback();},handler);tts=new TextToSpeech(this,this);}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null){stopPlayback();return START_NOT_STICKY;}
         if("STOP".equals(intent.getAction())){stopPlayback();return START_NOT_STICKY;}
@@ -44,9 +47,29 @@ public class AlarmPlaybackService extends Service implements TextToSpeech.OnInit
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(a.getString("title")).setContentText(a.getString("message")).setStyle(new Notification.BigTextStyle().bigText(a.getString("message"))).setPriority(Notification.PRIORITY_MAX).setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setContentIntent(openPi).addAction(new Notification.Action.Builder(null,"알람 끄기",stopPi).build()).build();
     }
     private void playSound(JSONObject a){try{String selected=a.optString("soundUri");Uri uri=selected.isEmpty()?RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM):Uri.parse(selected);ringtone=RingtoneManager.getRingtone(this,uri);ringtone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());ringtone.play();handler.postDelayed(()->{if(ringtone!=null&&ringtone.isPlaying())ringtone.stop();speak();},3000);}catch(Exception e){speak();}}
-    private void speak(){if(!active)return;if(alarm==null||!alarm.optBoolean("voice",true)){stopPlayback();return;}if(!ttsReady){speakPending=true;return;}Bundle params=new Bundle();speechId=AlarmPolicy.receiptKey(alarm);tts.speak(alarm.optString("message"),TextToSpeech.QUEUE_FLUSH,params,speechId);}
-    @Override public void onInit(int status){if(status==TextToSpeech.SUCCESS){ttsReady=true;tts.setLanguage(Locale.KOREAN);tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){handler.post(()->{if(id.equals(speechId))stopPlayback();});}public void onError(String id){handler.post(()->{if(id.equals(speechId))stopPlayback();});}});if(active&&speakPending)speak();}else stopPlayback();}
-    private void clearPlayback(){active=false;speakPending=false;speechId="";handler.removeCallbacksAndMessages(null);if(ringtone!=null&&ringtone.isPlaying())ringtone.stop();if(tts!=null)tts.stop();Vibrator v=(Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null)v.cancel();}
+    private void speak(){
+        if(!active)return;
+        if(alarm==null||!alarm.optBoolean("voice",true)){stopPlayback();return;}
+        if(!ttsReady){speakPending=true;return;}
+        try{
+            if(audio==null||audio.getStreamVolume(AudioManager.STREAM_MUSIC)==0||audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){stopPlayback();return;}
+            focused=true;speakPending=false;speechId=AlarmPolicy.receiptKey(alarm);
+            if(tts.speak(alarm.optString("message"),TextToSpeech.QUEUE_FLUSH,SpeechAudio.parameters(),speechId)!=TextToSpeech.SUCCESS)stopPlayback();
+        }catch(RuntimeException error){stopPlayback();}
+    }
+    @Override public void onInit(int status){
+        if(status!=TextToSpeech.SUCCESS||tts==null){stopPlayback();return;}
+        int language=tts.setLanguage(Locale.KOREAN);
+        if(language==TextToSpeech.LANG_MISSING_DATA||language==TextToSpeech.LANG_NOT_SUPPORTED){stopPlayback();return;}
+        ttsReady=true;tts.setSpeechRate(.95f);tts.setAudioAttributes(SpeechAudio.attributes());
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+            public void onStart(String id){}
+            public void onDone(String id){handler.post(()->{if(id.equals(speechId))stopPlayback();});}
+            public void onError(String id){handler.post(()->{if(id.equals(speechId))stopPlayback();});}
+        });
+        if(active&&speakPending)speak();
+    }
+    private void clearPlayback(){active=false;speakPending=false;speechId="";handler.removeCallbacksAndMessages(null);if(ringtone!=null&&ringtone.isPlaying())ringtone.stop();if(tts!=null)tts.stop();if(focused){focused=false;audio.abandonAudioFocusRequest(focus);}Vibrator v=(Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null)v.cancel();}
     private void stopPlayback(){clearPlayback();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
     @Override public void onDestroy(){clearPlayback();if(tts!=null)tts.shutdown();super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
