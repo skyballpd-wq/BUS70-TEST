@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 99
-        versionName "0.99-unified-speech-volume"
+        versionCode 100
+        versionName "0.100-speech-boost"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }

@@ -20,12 +20,16 @@ final class ArrivalVoice {
     private String utteranceId="";
     private TextToSpeech engine;
     private final AudioManager audio;
+    private final NativeStore store;
+    private SpeechBoost boost;
+    private String boostState="";
     private final AudioFocusRequest focus;
     private final Handler main=new Handler(Looper.getMainLooper());
     private Runnable expiry;
     private boolean focused;
     private boolean ready=false,closed=false;
     ArrivalVoice(Context context){
+        store=new NativeStore(context);
         audio=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
         AudioAttributes attributes=SpeechAudio.attributes();
         focus=SpeechAudio.focus(change->{if(change<0){if(engine!=null)engine.stop();finish(false);}},main);
@@ -51,9 +55,10 @@ final class ArrivalVoice {
     boolean speakNotice(String message,java.util.function.Consumer<Boolean> done){return speak(message,true,done);}
     boolean speakTest(String message,java.util.function.Consumer<String> events){return speak(message,true,null,events);}
     String failure(){return failure;}
+    String boostState(){return boostState;}
     private boolean speak(String message,boolean isNotice,java.util.function.Consumer<Boolean> done){return speak(message,isNotice,done,null);}
     private synchronized boolean speak(String message,boolean isNotice,java.util.function.Consumer<Boolean> done,java.util.function.Consumer<String> events){
-        failure="";
+        failure="";boostState="";
         if(!ready||closed){failure="engine";return false;}
         synchronized(ArrivalVoice.class){
             if(activeVoice!=null){if(!isNotice&&activeVoice.notice)activeVoice.stopNotice();else {failure="busy";return false;}}
@@ -64,7 +69,8 @@ final class ArrivalVoice {
             if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){failure="focus";return false;}
             focused=true;
             activeVoice=this;notice=isNotice;completion=done;playback=events;utteranceId=java.util.UUID.randomUUID().toString();
-            Bundle params=SpeechAudio.parameters();
+            boost=SpeechBoost.open(audio,store.speechBoost());boostState=boost.state();
+            Bundle params=boost.parameters();
             boolean ok=engine.speak(message,TextToSpeech.QUEUE_FLUSH,params,utteranceId)==TextToSpeech.SUCCESS;
             if(ok){String id=utteranceId;expiry=()->{if(id.equals(utteranceId)){engine.stop();finish(id,false);}};main.postDelayed(expiry,Math.min(90000L,Math.max(15000L,message.length()*250L)));}
             if(!ok){failure="engine";finish(false);}return ok;
@@ -73,7 +79,7 @@ final class ArrivalVoice {
     }
     private void finish(boolean ok){finish(null,ok);}
     private void finish(String id,boolean ok){java.util.function.Consumer<Boolean> done;java.util.function.Consumer<String> events;
-        synchronized(ArrivalVoice.class){if(id!=null&&!id.equals(utteranceId))return;if(activeVoice==this)activeVoice=null;done=completion;completion=null;events=playback;playback=null;notice=false;utteranceId="";if(expiry!=null){main.removeCallbacks(expiry);expiry=null;}if(focused){focused=false;try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}}}
+        synchronized(ArrivalVoice.class){if(id!=null&&!id.equals(utteranceId))return;if(activeVoice==this)activeVoice=null;done=completion;completion=null;events=playback;playback=null;notice=false;utteranceId="";if(boost!=null){boost.close();boost=null;}if(expiry!=null){main.removeCallbacks(expiry);expiry=null;}if(focused){focused=false;try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}}}
         if(events!=null)events.accept(ok?"completed":"failed");
         if(done!=null)done.accept(ok);
     }

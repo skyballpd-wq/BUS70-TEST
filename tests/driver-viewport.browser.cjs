@@ -148,17 +148,22 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   await contained('terminal '+width+'x'+height);
   if(process.env.CONTACT_LAYOUT_OUTPUT)await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/terminal-'+width+'x'+height+'.png',fullPage:false});
   const rotate=async(viewport,label)=>{
-   await page.evaluate(()=>window.scrollTo(0,32));
+   // Reproduce a WebView retaining a nonzero horizontal position across
+   // rotation (the normal layout test previously always started at x=0).
+   await page.evaluate(()=>{const probe=document.createElement('div');probe.id='rotation-scroll-probe';probe.style.cssText='position:absolute;left:0;top:3000px;width:3000px;height:1px';document.body.append(probe);window.scrollTo(72,32);});
+   assert((await page.evaluate(()=>scrollX))>0,label+' starts with a retained horizontal offset');
    await page.setViewportSize(viewport);
    // The installed page clock advances mocked animation frames independently
    // of WebKit's native resize event. Wait for the actual responsive result;
    // never call the application's fitter from the test to conceal a missed event.
    let responsive=false;
    for(let attempt=0;attempt<100&&!responsive;attempt++){
-    responsive=await page.evaluate(()=>{const p=document.querySelector('.driver-live-primary'),r=document.getElementById('driverTripProgressRing').getBoundingClientRect(),grid=getComputedStyle(p).display==='grid';return Math.abs(r.width/r.height-(grid?1.25:1))<.01&&(grid||p.style.height==='auto');});
+    responsive=await page.evaluate(()=>{const p=document.querySelector('.driver-live-primary'),r=document.getElementById('driverTripProgressRing').getBoundingClientRect(),grid=getComputedStyle(p).display==='grid';return Math.abs(r.width/r.height-(grid?1.25:1))<.01&&(grid||p.style.height==='auto')&&scrollX===0;});
     if(!responsive)await new Promise(resolve=>setTimeout(resolve,20));
    }
    assert(responsive,label+' refits circle/ellipse after the native resize event');
+   assert.equal(await page.evaluate(()=>scrollX),0,label+' clears horizontal scroll after rotation');
+   await page.evaluate(()=>document.getElementById('rotation-scroll-probe').remove());
    await contained(label);
    assert(Math.abs(await page.locator('.driver-live-primary').evaluate(n=>n.getBoundingClientRect().top))<=1,label+' keeps the top visible after rotating a scrolled live panel');
   };
