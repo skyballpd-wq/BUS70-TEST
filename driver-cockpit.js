@@ -221,18 +221,28 @@
     const temp=doc.createElement('strong');temp.textContent=v.temperature;const label=doc.createElement('span');label.textContent=v.condition;node.append(icon,temp,label);
     if(v.wind!==null){const wind=svgNode(doc,'svg',{viewBox:'0 0 32 24',class:'weather-wind','aria-hidden':'true'});wind.append(svgNode(doc,'path',{d:'M2 7h19q8 0 5-5 M2 12h25 M7 17h13q7 0 4 5',fill:'none',stroke:'#638d9a','stroke-width':2}));const text=doc.createElement('small');text.textContent=v.wind.toFixed(1)+'m/s';node.append(wind,text);}
   }
+  // Position-only preview. Never gives permission for a run log or voice alert.
+  function peerPreview(context,nav,now){
+    return Boolean(context?.state==='출발 확인 중'&&!context.log?.actualStart&&!context.log?.actualEnd&&
+      nav?.configured&&!nav.retained&&!nav.waiting&&Number(nav.trip)===Number(context.trip?.trip)&&
+      Number.isInteger(nav.matchedIndex)&&nav.matchedIndex>0&&nav.matchedIndex<nav.tripStopCount-1&&
+      now>=nav.timestamp&&now-nav.timestamp<=10000);
+  }
   function peerStatus(fleet,own,scope,peers,now){
     if(fleet?.error)return '차량정보 연결 실패 · 재시도 중';
     const ref=fleet?.crossCheck;
     if(peers.some(p=>p.fresh&&!p.reference)&&ref?.error)return '앱 GPS 기준 · 경기정보 '+(['GBIS_HTTP_429','GBIS_DAILY_LIMIT','GBIS_RATE_LIMIT'].includes(ref.error)?'제한':'미수신');
     if(['GBIS_HTTP_429','GBIS_DAILY_LIMIT','GBIS_RATE_LIMIT'].includes(ref?.error))return (ref.error==='GBIS_DAILY_LIMIT'?'경기버스정보 일일 호출한도':'경기버스정보 요청 제한')+(ref.retryAt>now?' · '+Math.ceil((ref.retryAt-now)/60000)+'분 후 재시도':' · 재시도 대기');
     if(ref?.error==='GBIS_REFRESH_PENDING')return '경기버스정보 갱신 중';
-    if(peers.length)return peers.some(p=>p.reference)?'경기버스정보 · 정류장 위치 기준':'앱 GPS · 정류장 위치 기준';
+    const gps=peers.some(p=>p.fresh&&!p.reference)?'앱 GPS · ':'';
+    if(!ref)return gps+'경기버스정보 응답 대기';
+    if(ref.error==='GBIS_HTTP_401'||ref.error==='GBIS_HTTP_403')return gps+'경기버스정보 인증 확인';
+    if(ref.error)return gps+(ref.message||'경기버스정보 수신 오류');
+    if(ref.fetchedAt&&now-Number(ref.fetchedAt)>60000)return gps+'경기버스정보 갱신 지연';
+    if(!ref.available)return gps+(ref.fleet?.length?'경기정보 수신 · 내 차 대조 중':ref.message||'경기버스정보 수신 대기');
+    if(peers.some(p=>p.fresh))return gps+'경기버스정보 수신 · 정류장 기준';
     if(!own?.configured||own.retained)return '내 위치·방향 확인 중';
-    if(!scope.running)return '출발 기록 확인 후 앞뒤차 표시';
-    if(ref?.fetchedAt&&now-Number(ref.fetchedAt)>60000)return '경기버스정보 갱신 지연';
-    if(ref&&!ref.available)return ref.message||'경기버스정보 수신 대기';
-    return '같은 방향 앞뒤차 확인 중';
+    return '경기버스정보 수신 · 같은 방향 차량 확인 중';
   }
   function retainedReference(fleet,scope,now){
     const ref=fleet?.crossCheck,age=now-Number(ref?.fetchedAt);
@@ -255,5 +265,5 @@
     }
     return {label:comparison.label.replace(/ 지연$/, ' 늦음'),state:comparison.state,title:comparison.label};
   }
-  return {shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
+  return {peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
 });
