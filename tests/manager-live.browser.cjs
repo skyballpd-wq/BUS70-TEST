@@ -15,6 +15,18 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
  const warning=page.locator('.manager-gap-warning').first();await warning.getByRole('button',{name:'소장 확인',exact:true}).click();assert(await warning.getByRole('button',{name:'이 노선 공지',exact:true}).isEnabled());
  await page.evaluate(()=>window.noticeDrafts=[]);await page.evaluate(()=>{Bus70ManagerLive.close(true);});
  await page.evaluate(()=>{activeRoute='ALL';Bus70ManagerLive.open();});await page.waitForFunction(()=>document.querySelectorAll('.manager-live-route').length===3&&document.querySelectorAll('.manager-live-track li').length===15);
+ assert.equal(await page.locator('.route-snapshot').count(),3);
+ assert.equal(await page.locator('.route-strip').count(),6);
+ assert.equal(await page.locator('.route-pair').count(),15);
+ assert.equal(await page.locator('.stop-dot').count(),36);
+ assert.equal(await page.locator('.stop-dot.occupied').count(),15);
+ assert.equal(await page.locator('.stop-segment').count(),6);
+ assert(await page.evaluate(()=>[...document.querySelectorAll('.stop-line')].every(line=>{
+   const r=line.getBoundingClientRect(),badges=Array.from(line.querySelectorAll('.route-pair'),e=>e.getBoundingClientRect());
+   return badges.every((b,i)=>b.left>=r.left-1&&b.right<=r.right+1&&badges.slice(i+1).every(c=>b.right<=c.left||c.right<=b.left||b.bottom<=c.top||c.bottom<=b.top));
+ })));
+ assert.match(await page.locator('.route-snapshot').first().innerText(),/좁음 2/);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.evaluate(()=>{deferred=true;activeRoute='5';Bus70ManagerLive.open();});await page.waitForFunction(()=>!!window.release);
  await page.evaluate(()=>{Bus70ManagerLive.close(true);liveRole='';release();});await page.waitForTimeout(50);assert.equal(await page.locator('#managerLivePanel').innerText(),'','late manager response after logout stays discarded');assert.deepEqual(errors,[]);
  await page.close();
