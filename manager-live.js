@@ -14,7 +14,7 @@
         g.gap=fresh&&front&&g.buses.length===1&&front.buses.length===1?front.index-g.index:null;
         const observed=g.buses[0]?.front;g.minutes=g.gap!==null&&observed?.gapEstimateBasis==='OBSERVED_STOP_INTERVAL'&&Number.isFinite(observed.estimatedGapMinutes)?observed.estimatedGapMinutes:null;
       });
-      legs.push({direction,start:routeStops[0]?.name,end:routeStops.at(-1)?.name,groups:groups.reverse()});
+      legs.push({direction,stops:routeStops,start:routeStops[0]?.name,end:routeStops.at(-1)?.name,groups:groups.reverse()});
     }
     const missing=(value.roster||[]).filter(r=>!fresh||!vehicles.some(v=>v.vehicleId===r.vehicleId));
     return {fresh,age:Number.isFinite(age)?Math.max(0,Math.floor(age)):null,legs,missing,count:vehicles.length,unmapped:Number(value.unmappedCount)||0};
@@ -27,8 +27,8 @@
   function controls(host){
     if(host.querySelector('.manager-live-data'))return;
     host.replaceChildren(node('h2','노선별 전체 차량 간격'));
-    host.append(node('p','화면을 열어 둔 동안 감시 · 상단 노선에서 전체를 선택하면 동시에 표시합니다.','manager-live-meta'));
-    host.append(node('p','경기버스 조회 위치 기준 · 정류장 간격과 통과 관측 시간을 구분합니다. 미수신은 간격 이상으로 판단하지 않습니다.','manager-live-meta'));
+    host.append(node('p','상단에서 전체 노선을 선택하세요. 화면을 보는 동안 45초마다 조회합니다.','manager-live-meta'));
+    host.append(node('p','점 하나는 정류장 하나입니다. 차량번호 옆 숫자는 앞차까지의 정류장 수입니다. 노선을 누르면 상세 위치가 열립니다.','manager-live-meta'));
     const tools=node('div',undefined,'inline-actions'),refresh=node('button','새로고침'),audio=node('button','경고 음성 켜기');refresh.type=audio.type='button';refresh.onclick=()=>poll();
     audio.onclick=()=>{voice=!voice;audio.textContent=voice?'경고 음성 끄기':'경고 음성 켜기';if(!voice&&speaking){root.speechSynthesis?.cancel();speaking=null;}if(voice)announce();};tools.append(refresh,audio);host.append(tools);
     const details=node('details'),summary=node('summary','노선별 경고 기준'),form=node('form',undefined,'manager-gap-settings');details.append(summary,form);
@@ -61,21 +61,96 @@
       for(const [audience,label] of [['ROUTE','이 노선 공지'],['WORKING','전체 노선 공지']]){const b=node('button',label);b.type='button';b.disabled=!fresh||!alert.acknowledged;b.onclick=()=>compose(alert,audience);actions.append(b);}card.append(actions);box.append(card);
     }
   }
+  function indicator(g,p){
+    if(g.gap===null)return '';
+    if((p.closeStops&&g.gap<=p.closeStops)||(p.minMinutes&&g.minutes!==null&&g.minutes<=p.minMinutes))return '좁음';
+    return p.maxMinutes&&g.minutes!==null&&g.minutes>=p.maxMinutes?'벌어짐':'';
+  }
+  // Positions use the stop occurrence in this direction, never the stop name.
+  function stopLine(leg,pref){
+    const line=node('span',undefined,'stop-line');
+    const percent=i=>leg.stops.length===1?50:100*i/(leg.stops.length-1);
+    const at=new Map(leg.groups.map(g=>[g.index,g]));
+    leg.stops.forEach((st,i)=>{
+      const group=at.get(i),x=percent(i),kind=group&&indicator(group,pref);
+      const dot=node('span',undefined,'stop-dot'+(group?' occupied':'')+(kind?' flagged':''));
+      dot.style.left=x+'%';dot.title=(i+1)+' · '+st.name;dot.setAttribute('aria-hidden','true');
+      line.append(dot);
+      if(!group)return;
+      if(kind){
+        const seg=node('span',undefined,'stop-segment');
+        seg.style.left=x+'%';seg.style.width=(percent(i+group.gap)-x)+'%';line.append(seg);
+      }
+      for(const v of group.buses){
+        const plate=String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'미상';
+        const badge=node('span',undefined,'route-pair'+(kind?' flagged':''));
+        badge.dataset.x=String(x);
+        const text=group.sameStop?'동일':group.gap===null?'':String(group.gap);
+        badge.append(node('b',plate,'route-bus'));
+        if(text)badge.append(node('span',text,'gap-tag'));
+        badge.title=plate+'호 · '+st.name+(group.sameStop?' · 같은 정류장':group.gap===null?'':' · 앞차까지 '+group.gap+'정류장 '+kind);
+        badge.setAttribute('aria-label',badge.title);
+        const stem=node('span',undefined,'stop-stem');stem.style.left=x+'%';
+        line.append(stem,badge);
+      }
+    });
+    return line;
+  }
+  // Keep dots fixed. Stagger nearby plates and clamp the endpoint labels inside the panel.
+  function pack(line){
+    const w=line.clientWidth,ends=[];
+    if(!w)return;
+    const labels=Array.from(line.querySelectorAll('.route-pair'),b=>[b,b.offsetWidth]);
+    for(const [badge,width] of labels){
+      const x=Number(badge.dataset.x)*w/100,left=Math.max(0,Math.min(x-width/2,w-width));
+      let lane=0;
+      while(ends[lane]>left-4)lane++;
+      ends[lane]=left+width;
+      badge.style.left=left+'px';badge.style.top=(14+lane*26)+'px';
+      badge.previousElementSibling.style.height=(14+lane*26)+'px';
+    }
+    line.style.height=(18+26*ends.length)+'px';
+  }
+  let resize;
+  function overview(body,route,m,box){
+    const tile=node('button',undefined,'route-snapshot'),pref=preference(route);
+    tile.type='button';
+    tile.onclick=()=>{box.scrollIntoView({block:'start'});box.focus({preventScroll:true})};
+    const groups=m?.legs.flatMap(l=>l.groups)||[];
+    const counts=['좁음','벌어짐'].map(k=>groups.filter(g=>indicator(g,pref)===k).length);
+    tile.append(node('strong',route+'번'),node('span',!m?(errors.get(route)||'조회 중'):!m.fresh?'간격 미수신':m.count+'대 · '+m.age+'초 전'));
+    if(m?.fresh){
+      const n=groups.filter(g=>g.gap!==null).length;
+      tile.append(node('b',n?(pref.closeStops||pref.minMinutes?'좁음 '+counts[0]+'곳':'좁음 기준 꺼짐')+(pref.maxMinutes?' · 벌어짐 '+counts[1]+'곳':''):'간격 비교 대기',counts.some(Boolean)?'attention':''));
+      if(m.missing.length||m.unmapped)tile.append(node('span','위치 미확인 '+m.missing.length+'대 · 미매칭 '+m.unmapped+'대'));
+      for(const leg of m.legs){
+        const strip=node('span',undefined,'route-strip');
+        strip.append(node('span',leg.start+' → '+leg.end+'　·　'+leg.stops.length+'개 정류장','route-bound'));
+        strip.append(stopLine(leg,pref));
+        if(!leg.groups.length)strip.append(node('span','위치 수신 차량 없음'));
+        tile.append(strip);
+      }
+    }
+    body.append(tile);
+  }
   function render(){
     const host=root.document.getElementById('managerLivePanel');if(!host||!allowed())return;
+    resize?.disconnect();
     controls(host);const c=cfg.context(),body=host.querySelector('.manager-live-data');body.replaceChildren();
     if(c.date!==c.today){body.append(node('p','오늘 날짜를 선택하면 전체 운행 차량 위치를 확인할 수 있습니다.'));return;}
+    const deck=node('div',undefined,'route-deck');body.append(deck);
     for(const route of routes()){
       const value=data.get(route),box=node('section',undefined,'manager-live-route');box.append(node('h3',route+'번'));
-      if(!value){box.append(node('p',errors.get(route)||'차량 위치 조회 중'));body.append(box);continue;}
-      const m=model(value,Date.now());box.classList.toggle('stale',!m.fresh);
+      box.tabIndex=-1;
+      if(!value){overview(deck,route,null,box);box.append(node('p',errors.get(route)||'차량 위치 조회 중'));body.append(box);continue;}
+      const m=model(value,Date.now());overview(deck,route,m,box);box.classList.toggle('stale',!m.fresh);
       box.append(node('p',(m.fresh?'조회 차량 '+m.count+'대':'이전 위치 · 현재 간격 미확인')+' · '+(m.age===null?'조회 시각 없음':m.age+'초 전 조회')+(errors.get(route)?' · '+errors.get(route):''),'manager-live-meta'));
-      renderAlerts(box,route,m.fresh);const legs=node('div',undefined,'manager-live-legs');
+      if(m.fresh)renderAlerts(box,route,true);const legs=node('div',undefined,'manager-live-legs');
       for(const leg of m.legs){const area=node('div');area.append(node('h4',leg.start+' → '+leg.end));const list=node('ol',undefined,'manager-live-track');
         for(const g of leg.groups){const row=node('li');row.append(node('strong',g.stop.name));
           for(const v of g.buses){row.append(node('span',(String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'번호 미확인')+'호 · '+(v.sequence?v.sequence+'순차 · ':'')+(v.driverName||'기사 확인 중')));}
           let gap=!m.fresh?'이전 위치 · 간격 표시 중지':g.sameStop?'같은 정류장 · 앞뒤 순서 확인 중':g.gap===null?'앞쪽 간격 확인 대기':'앞쪽 '+g.gap+'정류장 · '+(g.minutes===null?'통과시각 관측 중':'관측 약 '+g.minutes+'분');
-          row.append(node('small',gap,'manager-live-gap'+(g.gap!==null&&g.gap<=2?' close':'')));list.append(row);
+          row.append(node('small',gap,'manager-live-gap'+(indicator(g,preference(route))?' close':'')));list.append(row);
         }
         if(!leg.groups.length)area.append(node('p','현재 표시할 위치 없음'));area.append(list);legs.append(area);
       }box.append(legs);
@@ -83,11 +158,14 @@
       if(m.unmapped)box.append(node('p','정류장·운행상태 확인 필요 '+m.unmapped+'대','manager-live-missing'));
       body.append(box);
     }
+    if(!resize&&root.ResizeObserver)resize=new root.ResizeObserver(entries=>entries.forEach(e=>pack(e.target)));
+    deck.querySelectorAll('.stop-line').forEach(line=>{pack(line);resize?.observe(line)});
     announce();
   }
   async function poll(){
     if(!allowed()||root.document.hidden||busy)return;const context=cfg.context();if(context.date!==context.today){render();return;}
     const e=epoch,owner=JSON.stringify(session()),selected=routes();busy=true;
+    const cycleStart=Date.now();
     try{for(const route of selected){
       if(e!==epoch||!allowed()||root.document.hidden||JSON.stringify(session())!==owner)return;
       if((retry.get(route)||0)>Date.now())continue;
@@ -96,11 +174,12 @@
         if(!r.ok||r.route!==route||r.date!==context.date){errors.set(route,r.message||'서버 연결 확인 필요');const old=data.get(route);if(old)data.set(route,{...old,error:'UNAVAILABLE'});}
         else {if(r.available&&!r.error)data.set(route,r);else {const old=data.get(route);data.set(route,old?{...old,error:r.error||'UNAVAILABLE'}:r);}errors.set(route,r.error||!r.available?r.message||'위치 미수신':'');}
         const value=data.get(route);alerts.set(route,value?policy.update(alerts.get(route)||{},route,model(value,Date.now()),Number(value.fetchedAt),Date.now(),preference(route)):{});
-        retry.set(route,Math.max(Date.now()+45000,Number(r.retryAt)||0));
+        retry.set(route,Math.max(cycleStart+45000,Number(r.retryAt)||0));
       }catch(error){if(e===epoch){alerts.delete(route);errors.set(route,'연결 지연 · 다시 확인 중');const old=data.get(route);if(old)data.set(route,{...old,error:'NETWORK'});retry.set(route,Date.now()+45000);}}
+      render();
     }}finally{if(e===epoch){busy=false;render();}}
   }
-  function close(clear=false){epoch++;opened=false;busy=false;clearInterval(timer);clearInterval(paintTimer);alerts.clear();voice=false;if(speaking){root.speechSynthesis?.cancel();speaking=null;}if(clear){data.clear();errors.clear();retry.clear();root.document.getElementById('managerLivePanel')?.replaceChildren();}}
+  function close(clear=false){resize?.disconnect();epoch++;opened=false;busy=false;clearInterval(timer);clearInterval(paintTimer);alerts.clear();voice=false;if(speaking){root.speechSynthesis?.cancel();speaking=null;}if(clear){data.clear();errors.clear();retry.clear();root.document.getElementById('managerLivePanel')?.replaceChildren();}}
   function open(){close(true);preferences={};try{preferences=JSON.parse(root.localStorage.getItem(preferenceKey())||'{}');}catch(ignore){}opened=true;render();poll();timer=setInterval(poll,45000);paintTimer=setInterval(render,5000);}
   function init(config){cfg=config;root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden){alerts.clear();if(speaking){root.speechSynthesis?.cancel();speaking=null;}}else{render();poll();}});}
   return {model,init,open,close,poll};

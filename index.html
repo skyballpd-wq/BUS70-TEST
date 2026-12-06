@@ -892,7 +892,7 @@
     @media(max-width:340px){.orbit-point strong{font-size:10px}.driver-mode .cockpit-head>strong{font-size:11px}.driver-mode .cockpit-head>span{font-size:10px}}
   </style>
 <link rel="stylesheet" href="./accident-report.css?v=77">
-<link rel="stylesheet" href="./driver-viewport.css?v=8913">
+<link rel="stylesheet" href="./driver-viewport.css?v=8918">
 <link rel="stylesheet" href="./operations-notices.css?v=894">
 <link rel="stylesheet" href="./maintenance-board.css?v=895">
 </head>
@@ -1336,7 +1336,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.15
+    소신여객 통합 운행관리 TEST · v89.18
   </footer>
 
 </div>
@@ -1351,10 +1351,10 @@
 <script src="./driver-automation.js?v=897"></script>
 <script src="./driver-recording.js?v=8913"></script>
 <script src="./driver-cockpit.js?v=8913"></script>
-<script src="./driver-headway.js?v=8911"></script>
+<script src="./driver-headway.js?v=8918"></script>
 <script src="./driver-journey.js?v=899"></script>
 <script src="./manager-gap-alerts.js?v=898"></script>
-<script src="./manager-live.js?v=898"></script>
+<script src="./manager-live.js?v=8918"></script>
 <script src="./driver-viewport.js?v=8913"></script>
 <script src="./road-safety.js?v=893"></script>
 <script src="./driver-outbox.js?v=896"></script>
@@ -1569,7 +1569,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.15";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.18";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -3711,6 +3711,7 @@
     if(recordable&&serviceDate===todayLocal())startDriverFleetTimer();else stopDriverFleetTimer();
     selectScheduledDriverVehicle();
     [["운행일",serviceDate],["조회 구분",temporalLabel],["노선",route+"번"],["순차",(d.seq||d.sequence||"-")+"순차 · "+(d.shift||"-")+"조"],["탕 구성",data.trips.length+"회 · "+firstScheduledTrip+"탕~"+lastScheduledTrip+"탕"],["차량",vehicle.displayNo||vehicle.vehicleNo||"미확인"],["완료",data.trips.filter(v=>tripCompleted(data,v)).length+"/"+data.trips.length+"회"]].forEach(v=>{const item=el("div");item.append(el("span",v[0]),el("strong",v[1]));overview.append(item);});const basic=el("section",undefined,"schedule-basic-details");basic.append(el("h3","배차 정보"),overview);
+    if(driverAssignmentBinding(data).ready&&!d.predicted)basic.append(el("p","점검 완료(배차 기준) · 실제 점검표와 별도"));
     if(temporalState==="PAST")root.append(el("div","과거 운행 · 선택한 탕의 기록 조회","notice"));
     if(temporalState==="FUTURE")root.append(el("div","예정 운행 · 선택한 탕의 시간표","notice"));
     if(firstScheduledTrip>1)root.append(el("div","이 순차는 "+firstScheduledTrip+"탕부터 실제 운행합니다. 앞 번호 탕은 결행이나 누락으로 처리하지 않습니다.","notice"));
@@ -4063,6 +4064,7 @@
         driver.value = selected[seq].driverId; vehicle.value = selected[seq].vehicleId;
       }
       const confirmation = el("span", selected[seq]?.confirmed ? "기사 확인" : selected[seq]?.predicted ? "예측" : selected[seq]?.dispatchId ? "저장됨" : "미저장", "manager-confirm" + (selected[seq]?.confirmed ? " done" : ""));
+      if(selected[seq]?.dispatchId&&selected[seq].vehicleId&&!selected[seq].predicted)confirmation.append(el("small","점검 완료(배차 기준)","dispatch-check"));
       if (selected[seq]?.confirmedAt) confirmation.title = selected[seq].confirmedAt;
       driver.setAttribute("aria-label",seq+"순차 기사");vehicle.setAttribute("aria-label",seq+"순차 차량");
       [driver,vehicle].forEach(select=>select.addEventListener("change",()=>{confirmation.textContent="수정 중";confirmation.classList.remove("done");managerNotice("변경사항을 저장하세요.");}));
