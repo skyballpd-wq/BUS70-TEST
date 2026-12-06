@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 100
-        versionName "0.100-speech-boost"
+        versionCode 101
+        versionName "0.101-departure-recovery"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }

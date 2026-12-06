@@ -127,6 +127,7 @@
     const inside=key=>validPoint(points[key])&&direction(points[key],"approachBearing")&&distance(here,points[key])<=Number(points[key].radiusM||80)+(key==="start"?Math.min(15,Number(c.accuracy)):0);
     if(!log.actualStart&&inside("start"))state.startVisitAt=ts;
     const count=(key,yes)=>state[key]=yes?Number(state[key]||0)+1:0;
+    if(log.actualStart||log.actualEnd)delete state.pendingDeparture;
     if(log.actualEnd){
       if(input.hasReturn&&!log.deadheadReturnedAt&&validPoint(points.return)&&count("returnInside",inside("return"))>=2)return {state,event:"DEADHEAD_RETURN"};
       return {state,event:null};
@@ -238,6 +239,20 @@
   }
   function gpsDeparture(state,input){
     const p=input.position||{},c=p.coords||{},ts=Number(p.timestamp),path=input.course,nav=input.navigation,planned=moment(input.date,input.startTime),start=input.points?.start;
+    // Keep only a completed early trajectory while assignment confirmation is delayed.
+    const late=state.pendingDeparture;
+    if(late){
+      if(!state.seenStart||!validPoint(start)||distance({lat:c.latitude,lng:c.longitude},start)<=Number(start.radiusM||80)+30||late.planned!==planned||ts<late.at||ts-late.fix.timestamp>600000||
+         input.vehicleReference?.status==='DIFFERENT'||nav?.returnConfirmed||input.log?.actualTurn||input.log?.actualEnd)
+        delete state.pendingDeparture;
+      else if(input.vehicleIdentityAt>=late.at&&identityFresh(input.vehicleIdentityAt,ts)&&
+              nav?.configured&&nav.timestamp===ts&&nav.fraction>=late.fraction&&
+              nav.fraction<(path?.turnIndex>0?path.turnIndex:path?.stops?.length-1)&&
+              c.accuracy>=0&&c.accuracy<=25){
+        delete state.pendingDeparture;
+        return late.fix;
+      }
+    }
     const clear=()=>{delete state.gpsDeparture;return null;};
     if(!state.seenStart||!Number.isFinite(planned)||ts<planned||ts>planned+7200000||!validPoint(start)||!nav?.configured||nav.returnConfirmed||nav.timestamp!==ts||!path?.stops?.length||!number(nav.fraction)||nav.fraction<.2||nav.fraction>=Math.min(8,path.turnIndex>0?path.turnIndex:8)||!number(c.accuracy)||c.accuracy>25||!number(c.speed)||c.speed<0||c.speed>25||input.vehicleReference?.status==='DIFFERENT')return clear();
     const here={lat:Number(c.latitude),lng:Number(c.longitude)};
@@ -253,6 +268,8 @@
     const meters=distance(here,{lat:proof.first.coords.latitude,lng:proof.first.coords.longitude});
     // Stops contribute no motion evidence and do not dilute measured driving.
     proof.ready=proof.movingSamples>=5&&proof.movingSeconds>=20&&proof.movingMeters>=180&&meters>=180&&nav.fraction-proof.firstFraction>=.75;
+    if(proof.ready&&!identityFresh(input.vehicleIdentityAt,ts)&&!state.pendingDeparture)
+      state.pendingDeparture={planned,at:ts,fraction:nav.fraction,fix:departureObservedFix(state,proof.first)};
     return proof.ready&&identityFresh(input.vehicleIdentityAt,ts)?proof.first:null;
   }
   function remainingRoute(path,nav,log){
