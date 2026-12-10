@@ -88,6 +88,10 @@ function bus70AuthAction_(body) {
   }
   const driverId = bus70AuthDriver_(body.token);
   if (!driverId) return {ok:false, error:'AUTH_REQUIRED', message:'로그인이 만료되었습니다. 다시 로그인하세요.'};
+  if ((action === 'managerAccountList' && body.operation === 'deviceList') ||
+      (action === 'managerAccountUpsert' && ['deviceReport','deviceForget'].includes(body.operation))) {
+    return bus70PilotDevices_(body,driverId);
+  }
   if (action === 'managerAccountList' && body.operation === 'driverSignupList') return bus70SignupList_(driverId);
   if (action === 'managerAccountUpsert' && body.operation === 'driverSignupReview') return bus70SignupReview_(body,driverId);
   if (action === 'session') {
@@ -1167,4 +1171,41 @@ function bus70AdjustedHeadways_(schedule,date){
       t[key]=value>=0&&value<=120?value:null;
     }
   });
+}
+
+// Last report only. Never retain raw requests, tokens, coordinates or user agents.
+function bus70PilotDevices_(body, driverId) {
+  const role=bus70RoleFor_(driverId), now=Date.now(), cache=CacheService.getScriptCache();
+  const key=id=>'pilotDevice1:'+bus70TokenHash_(String(id));
+  const deny={ok:false,error:'FORBIDDEN'};
+  if(body.operation==='deviceList'){
+    if(role!=='MASTER'||!Array.isArray(body.ids)||body.ids.length>2000)return deny;
+    const ids=Array.from(new Set(body.ids.filter(id=>typeof id==='string'&&id.length>0&&id.length<=100)));
+    const devices=[];
+    for(let i=0;i<ids.length;i+=100){
+      const group=ids.slice(i,i+100), keys=group.map(key), rows=cache.getAll(keys);
+      keys.forEach((k,j)=>{
+        if(!rows[k])return;
+        const d=JSON.parse(rows[k]);
+        if(now-d.at<21600000)devices.push(Object.assign({id:group[j]},d));
+      });
+    }
+    return {ok:true,at:now,devices:devices.sort((a,b)=>b.at-a.at)};
+  }
+  if(role!=='' || !driverId)return deny;
+  if(body.operation==='deviceForget')cache.remove(key(driverId));
+  else {
+    const user=apiGetDriver_(driverId);
+    if(!user.ok||!user.driver||!bus70DriverLoginActive_(user.driver))return deny;
+    const d=body.device||{};
+    const pick=(value,values)=>values.indexOf(value)>=0?value:'unknown';
+    const record={at:now,os:pick(d.os,['iPhone','iOS','Android','PC']),
+      mode:pick(d.mode,['native','browser','standalone']),
+      version:typeof d.version==='string'&&/^\d{1,3}\.\d{1,3}$/.test(d.version)?d.version:'?',
+      build:d.mode==='native'&&Number.isInteger(d.build)&&d.build>0&&d.build<100000?d.build:0,
+      permission:pick(d.permission,['granted','denied','prompt']),gps:pick(d.gps,['fresh','stale','off']),
+      voice:pick(d.voice,['queued','started','completed','failed'])};
+    cache.put(key(driverId),JSON.stringify(record),21600);
+  }
+  return {ok:true,deviceAck:true,at:now};
 }
