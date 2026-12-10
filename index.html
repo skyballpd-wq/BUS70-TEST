@@ -3319,7 +3319,7 @@
     const path=Bus70Automation.course(context.trip,data.routeProfile?.stops||[]),plan=Bus70Cockpit.ringPlan(context.trip,path);
     const guide=globalThis.Bus70Guide,route=guide?.routeOf(data);
     let openGuide;
-    if(!currentRole&&guide?.supports(route)&&path){
+    if(guide?.supports(route)&&path&&!currentRole){
       openGuide=el("button","노선 안내","rg-open");
       openGuide.type="button";openGuide.setAttribute("aria-haspopup","dialog");
       openGuide.onclick=()=>{
