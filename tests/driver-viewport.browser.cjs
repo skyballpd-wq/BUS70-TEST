@@ -86,6 +86,20 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   assert.match(await page.locator('[data-journey-time=departure]').innerText(),/기록 10:00:00/);
   assert.match(await page.locator('[data-journey-time=arrival]').innerText(),/회차 기록 후/);
   await check('running '+width+'x'+height);
+  await page.evaluate(()=>{
+   window.beforeGuide=routeNavigationState;
+   routeNavigationState=()=>({...window.beforeGuide(),timestamp:lastDriverPosition.timestamp,fraction:10});
+  });
+  await page.locator('.rg-open').click({timeout:4000});
+  const guide=page.locator('dialog.route-guide[open]');
+  assert.equal(await guide.locator('[data-ui=next]').innerText(),'시험정류장11');
+  assert.match(await guide.locator('[data-ui=distance]').innerText(),/직선 11[01] m/);
+  assert(await guide.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.querySelector('canvas').width>0));
+  await guide.locator('[data-ui=zoom]').click();
+  assert.equal(await guide.locator('[data-ui=zoom]').innerText(),'주변 보기');
+  await guide.locator('[data-ui=exit]').click();
+  assert.equal(await guide.count(),0);
+  await page.evaluate(()=>{routeNavigationState=window.beforeGuide;delete window.beforeGuide;window.scrollTo(0,0)});
   await contained('running '+width+'x'+height);
   assert.equal(await page.locator('.orbit-point.depot strong').innerText(),'고강차고지');
   assert.equal(await page.locator('.orbit-point.turn strong').innerText(),'삼정복지회관');

@@ -29,3 +29,8 @@ dialog.route-guide[open]{display:flex;flex-direction:column;gap:10px}
  .route-guide aside{grid-row:3}
  .route-guide .rg-bar:last-child{grid-row:4}
 }
+
+.orbit-stops .rg-cell{position:relative;cursor:pointer}
+.orbit-stops .rg-cell small{color:#1458a2;font-weight:700}
+.orbit-stops .rg-cell button.rg-open{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;background:transparent;color:transparent;font-size:0;box-shadow:none;margin:0}
+.orbit-stops .rg-cell button.rg-open:focus-visible{outline:2px solid #1458a2}

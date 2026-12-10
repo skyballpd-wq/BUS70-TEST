@@ -3141,7 +3141,9 @@
     const guide=globalThis.Bus70Guide;
     let guidedNext;
     if(guide&&displayLive&&navigation.configured&&navigation.path&&guide.supports(guide.routeOf(lastSchedule))){
-      guidedNext=guide.neighbours(navigation.path.stops,navigation.matchedIndex,!!navigation.currentStop);
+      const stops=navigation.path.stops,i=navigation.matchedIndex;
+      if(stops?.[i]&&[stops[i-1],stops[i],stops[i+1]].some(s=>s&&guide.via(s)))
+        guidedNext=guide.neighbours(stops,i,!!navigation.currentStop);
     }
     if(guide?.isOpen()&&context&&dashboard){
       const path=displayLive&&navigation.path||Bus70Automation.course(context.trip,lastSchedule.routeProfile?.stops||[]);
@@ -3316,8 +3318,9 @@
     const ring=el("div",undefined,"cockpit-ring orbit-ring");ring.id="driverTripProgressRing";ring.setAttribute("role","progressbar");ring.setAttribute("aria-label","선택한 탕의 정류장별 운행 진행률");ring.setAttribute("aria-valuemin","0");ring.setAttribute("aria-valuemax","100");
     const path=Bus70Automation.course(context.trip,data.routeProfile?.stops||[]),plan=Bus70Cockpit.ringPlan(context.trip,path);
     const guide=globalThis.Bus70Guide,route=guide?.routeOf(data);
+    let openGuide;
     if(!currentRole&&guide?.supports(route)&&path){
-      const openGuide=el("button","노선 안내","rg-open");
+      openGuide=el("button","노선 안내","rg-open");
       openGuide.type="button";openGuide.setAttribute("aria-haspopup","dialog");
       openGuide.onclick=()=>{
         if(!lastSchedule?.trips?.length||currentRole||!authToken)return;
@@ -3326,7 +3329,7 @@
         guide.open({route,key,trip:context.trip,log:context.log,path,live:false});
         updateDriverLiveDashboard();
       };
-      head.append(openGuide);
+      if(!isDisplayedTripLive(data))head.append(openGuide);
     }
     const points=el("div",undefined,"orbit-route");points.id="driverRingPoints";
     const track=el("div",undefined,"orbit-track");track.append(ring);
@@ -3348,6 +3351,13 @@
     const inner=el("div",undefined,"orbit-center");
 
     const nav=el("div",undefined,"orbit-stops");[["지난 정류장","driverNavPrevious"],["다음 정류장","driverNavNext"]].forEach(([label,id])=>{const item=el("div"),name=el("strong","—");name.id=id;item.append(el("small",label),name);nav.append(item);});
+    if(openGuide&&!openGuide.parentNode){
+      const cell=nav.lastElementChild;
+      cell.classList.add("rg-cell");
+      cell.querySelector("small").textContent="다음 정류장 · 노선 안내 ›";
+      openGuide.setAttribute("aria-label","노선 안내 열기");
+      cell.append(openGuide);
+    }
     const speed=el("strong","—","orbit-speed"),weather=el("div","🌡️ —","orbit-weather"),weatherTime=el("small",""),value=el("small","위치 대기","orbit-progress");speed.id="driverLiveSpeed";weather.id="driverWeather";weatherTime.id="driverWeatherTime";weatherTime.hidden=true;value.id="driverTripProgressValue";inner.append(speed,value);ring.append(inner);box.append(points);
     const gaps=el("div",undefined,"cockpit-gaps planned-gaps");gaps.id="driverPlannedGaps";gaps.setAttribute("aria-label","앞뒤차 예정·실제 간격 비교");
     [["front","예정 앞차"],["rear","예정 뒷차"]].forEach(([side,label])=>{const item=el("div");item.append(el("span",label),el("strong",Bus70Cockpit.plannedGap(context.trip,side)));gaps.append(item);});box.insertBefore(gaps,points);box.append(nav);weatherBox.append(weather,weatherTime);
