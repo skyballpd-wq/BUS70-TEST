@@ -1,3 +1,8 @@
+## 2026-12-10 — Web 89.21 route guide (review branch)
+
+- Driver-only stop map for routes 5, 23 and 70. Uses the selected trip's ordered GPS course, separate timetable and direction change points, pass-through filtering, optional foreground speech and a non-live preview. No new GPS uploads, account changes, backend changes or operating data in this branch.
+- Stop-to-stop geometry and direct distances only. No road topology or turn-by-turn instructions. Test fresh and stale fixes, short workings, deadhead transitions and audio on the target devices before operational rollout. No release or device validation claimed.
+
 ## 2026-12-01 — speech emphasis and rotation recovery published; Android 100 available
 
 - PR85 merged with expected head `a9995867b796adce7b9a7d2fe25cba00caad3dcc` at `ad21c39c54f5afcc6dc32b5fda7976d4ea97fc19`. The merged tree `342aac74890a66afd9d762ab98eed6d7dedeaa3e` equals the reviewed final tree.
