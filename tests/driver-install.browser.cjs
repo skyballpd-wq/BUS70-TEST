@@ -47,7 +47,13 @@ const {chromium, webkit} = require('playwright');
       if(s.offered) {
         assert.equal(await dialog.evaluate(el=>el.matches(':modal')),false,'first guide leaves the dispatch screen usable');
         const get=page.locator('#driverInstallGet');
-        assert.equal(await get.isVisible(),s.ua==='Android');
+        assert.equal(await get.isVisible(),true);
+        assert.equal(await page.getByRole('button',{name:'웹으로 계속'}).isVisible(),true);
+        if(s.ua!=='Android') {
+          assert.equal(await get.innerText(),'홈 화면 추가 안내');
+          await get.click();
+          await page.getByText(/Safari에서 공유/).waitFor();
+        }
         if(s.ua==='Android') {
           await get.click();
           await page.getByText(/설치 파일을 받을 수 없습니다/).waitFor();

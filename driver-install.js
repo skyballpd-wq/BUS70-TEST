@@ -45,11 +45,12 @@
         release();
       }
       const android = os === 'android';
-      byId('Title').textContent = android ? '안드로이드 운행 앱 설치' : 'iPhone·iPad 홈 화면에 추가';
+      byId('Title').textContent = '어떻게 이용하시겠어요?';
       byId('Help').textContent = android
-        ? '화면을 잠그거나 다른 앱을 사용할 때도 GPS를 기록하려면 운행 앱을 설치하세요. 받은 APK를 열고 설치 또는 업데이트를 눌러 주세요. 설치 권한을 묻는 경우 이 파일을 받은 브라우저에 허용하세요.'
-        : 'Safari에서 이 페이지를 열고 공유 → 홈 화면에 추가 → 추가를 눌러 주세요. 홈 화면 웹앱은 화면을 보는 동안 GPS를 기록합니다.';
-      get.hidden = !android;
+        ? '웹은 배차·시간표를 보고 운행 화면이 열려 있는 동안 GPS를 기록합니다. 설치 앱은 화면을 꺼도 GPS 기록과 예약 알람을 사용할 수 있습니다.'
+        : '웹으로 배차·시간표를 볼 수 있습니다. 홈 화면에 추가하면 아이콘으로 바로 열립니다. 두 방식 모두 운행 화면이 열려 있는 동안 GPS를 기록합니다.';
+      get.textContent = android ? '안드로이드 앱 설치' : '홈 화면 추가 안내';
+      get.hidden = false;
       dialog.classList.toggle('inline-guide', !manual);
       if (manual) dialog.showModal();
       else dialog.show();
@@ -61,7 +62,11 @@
     dialog.addEventListener('close', () => { if (!dialog.open) release(); });
 
     get.onclick = async () => {
-      if (!owner || os !== 'android' || !dialog.open || get.disabled) return;
+      if (!owner || !dialog.open || get.disabled) return;
+      if (os === 'ios') {
+        status.textContent = 'Safari에서 공유 → 홈 화면에 추가 → 추가를 누르세요.';
+        return;
+      }
       release();
       const request = generation;
       const current = () => request === generation && !!owner && dialog.open;
@@ -86,7 +91,7 @@
         retry.download = result.filename;
         retry.hidden = false;
         retry.click();
-        status.textContent = '다운로드 목록에서 ' + result.filename + '를 열어 설치하세요. 다운로드가 시작되지 않으면 아래 링크를 눌러 주세요.';
+        status.textContent = '다운로드 목록에서 ' + result.filename + '를 열고 ‘설치’ 또는 ‘업데이트’를 누르세요. 설치 권한을 묻는 경우 이 파일을 받은 브라우저에 허용하세요.';
         get.hidden = true;
       } catch (error) {
         if (current()) status.textContent = error.message === 'expired'
