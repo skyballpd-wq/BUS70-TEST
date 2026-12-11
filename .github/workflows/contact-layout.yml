@@ -27,6 +27,8 @@ on:
       - "manager-replacement.js"
       - "apps-script/VehicleReplacement.gs"
       - "tests/vehicle-replacement*"
+      - "driver-install.js"
+      - "tests/driver-install.browser.cjs"
       - "driver-signup.js"
       - "apps-script/DriverSignup.gs"
       - "tests/driver-signup*"
@@ -116,6 +118,7 @@ jobs:
           node tests/operations-notices-client.test.js
           node tests/operations-notices.browser.cjs
           node tests/driver-signup.test.js
+          node tests/driver-install.browser.cjs
           node tests/driver-signup.browser.cjs
           node tests/vehicle-replacement.test.js
           node tests/vehicle-replacement.browser.cjs
@@ -201,6 +204,7 @@ jobs:
           node tests/operations-notices.test.js
           node tests/operations-notices-client.test.js
           node tests/operations-notices.browser.cjs
+          node tests/driver-install.browser.cjs
           node tests/driver-signup.browser.cjs
           node tests/vehicle-replacement.test.js
           node tests/vehicle-replacement.browser.cjs

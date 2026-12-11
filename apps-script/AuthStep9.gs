@@ -104,6 +104,13 @@ function bus70AuthAction_(body) {
       bus70RevokeSession_(body.token);
       return {ok:false,error:'DRIVER_RETIRED',message:'퇴직 처리된 기사 계정입니다. 재입사 승인 후 로그인할 수 있습니다.'};
     }
+    if (body.operation === 'driverInstallApk') {
+      if (typeof bus70RoleFor_ !== 'function' || role || !result.driver ||
+          String(result.driver.driverId) !== driverId || !bus70IsKnownDriver_(driverId)) {
+        return {ok:false,error:'DRIVER_REQUIRED',message:'재직 기사 로그인 후 설치할 수 있습니다.'};
+      }
+      return bus70DriverInstallApk_();
+    }
     const response = {ok:true, driver:result.driver,
       manager:role === 'MASTER' || role === 'MANAGER', role:role};
     const authFinished=Date.now();
@@ -1208,4 +1215,28 @@ function bus70PilotDevices_(body, driverId) {
     cache.put(key(driverId),JSON.stringify(record),21600);
   }
   return {ok:true,deviceAck:true,at:now};
+}
+
+// Resolve the fixed-signed release in the deployment owner's private My Drive root.
+// Never accept a file ID or a release filename from the client.
+function bus70DriverInstallApk_() {
+  const filename = 'BUS70-v101.apk';
+  const size = 2288600;
+  const expectedSha = 'a6574a03f432eae187245c43a1cc7b9de123069a4516c15206fb4af064b82db2';
+  try {
+    const files = DriveApp.getRootFolder().getFilesByName(filename);
+    while (files.hasNext()) {
+      const file = files.next();
+      if (file.isTrashed() || file.getSize() !== size) continue;
+      const bytes = file.getBlob().getBytes();
+      const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes);
+      const sha = digest.map(byte => ('0' + (byte & 255).toString(16)).slice(-2)).join('');
+      if (sha === expectedSha) {
+        return {ok:true,filename:filename,sha256:sha,size:size,apkBase64:Utilities.base64Encode(bytes)};
+      }
+    }
+  } catch (error) {
+    // Drive errors can contain private resource details. Return only a retryable status.
+  }
+  return {ok:false,error:'INSTALL_UNAVAILABLE',message:'설치 파일을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.'};
 }

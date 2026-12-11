@@ -890,6 +890,15 @@
     @media(max-height:740px){.driver-mode .orbit-cockpit .orbit-ring{max-width:min(218px,100%)}.orbit-ring .orbit-speed{font-size:28px!important}}
     @container(max-width:260px){.driver-mode .cockpit-head{flex-wrap:wrap;white-space:normal}.current-datetime{gap:4px}.cockpit-now .current-date{font-size:11px}.cockpit-now .current-clock{font-size:20px}.orbit-point strong,.orbit-point span{white-space:normal;overflow-wrap:anywhere}}
     @media(max-width:340px){.orbit-point strong{font-size:10px}.driver-mode .cockpit-head>strong{font-size:11px}.driver-mode .cockpit-head>span{font-size:10px}}
+      #driverInstallDialog { box-sizing:border-box; width:min(26rem, calc(100% - 2rem)); max-height:85vh; margin:auto; padding:1.25rem; border:1px solid #b8cbe2; border-radius:16px; color:#152d48; }
+    #driverInstallDialog.inline-guide { position:static; width:100%; max-height:none; margin:8px 0; background:#f3f8fc; }
+    #driverInstallDialog::backdrop { background:rgba(10,28,50,.55); }
+    #driverInstallDialog h2 { margin:0 0 .5rem; font-size:1.25rem; }
+    #driverInstallDialog p { line-height:1.55; }
+    #driverInstallDialog .install-choices { display:flex; flex-wrap:wrap; gap:8px; }
+    #driverInstallDialog .install-choices button { flex:1 1 7.5rem; width:auto; min-height:44px; margin:0; }
+    #driverInstallStatus:empty { display:none; }
+    #driverInstallDialog [hidden] { display:none!important; }
   </style>
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8918">
@@ -984,6 +993,16 @@
 
 
     <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
+    <dialog id="driverInstallDialog" aria-labelledby="driverInstallTitle" aria-describedby="driverInstallHelp">
+      <h2 id="driverInstallTitle"></h2>
+      <p id="driverInstallHelp"></p>
+      <p id="driverInstallStatus" role="status"></p>
+      <div class="install-choices">
+        <button id="driverInstallClose" type="button" class="secondary">웹으로 계속</button>
+        <button id="driverInstallGet" type="button"></button>
+      </div>
+      <a id="driverInstallRetry" hidden>다시 다운로드</a>
+    </dialog>
     <details id="driverCard" class="driver-card"><summary>내 기사 정보</summary>
 
       <div class="driver-name">
@@ -1051,6 +1070,7 @@
 
       <div id="alertSettings" class="settings-box" hidden>
         <h3>내 운행 알림</h3>
+        <button type="button" class="secondary" id="driverInstallOpen" hidden>휴대폰 설치 안내</button>
         <label class="check-row"><input id="deviceSharing" type="checkbox"> 실증 기기 상태 공유 (선택)</label>
         <p class="hint">이 기기에서 켜 두면 로그인 후 화면을 보는 동안 기기 종류·실행 방식·버전·접속 시각·GPS 권한과 수신 상태·음성 시험 결과를 마스터에게 공유합니다. 마지막 보고만 최대 6시간 보관하며 끄면 삭제를 요청합니다. 진단 보고에 위치 좌표는 포함되지 않습니다.</p>
         <div id="deviceShareStatus" role="status"></div>
@@ -1343,7 +1363,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.20
+    소신여객 통합 운행관리 TEST · v89.22
   </footer>
 
 </div>
@@ -1351,6 +1371,7 @@
 
   <script src="./manager-ocr.js?v=11"></script>
 <script src="./login-korean.js"></script>
+<script src="./driver-install.js?v=8922"></script>
 <script src="./device-status.js?v=8920"></script>
 <script src="./driver-signup.js?v=881"></script>
 <script src="./manager-replacement.js?v=8821"></script>
@@ -1577,7 +1598,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.20";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.22";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1694,6 +1715,7 @@
     document.getElementById("workChangeDate").value = calendarDateInSeoul();
     document.getElementById("incidentDate").value = calendarDateInSeoul();
     document.getElementById("adjustmentDate").value = calendarDateInSeoul();
+    installGuide.start(verified && Boolean(authToken) && !isStaff ? currentDriverId : "");
     if(!verified)return;
     globalThis.pilotDevices?.start();
     Bus70Notices.start();
@@ -1772,6 +1794,7 @@
   }
 
   function clearLocalAuth() {
+    installGuide.reset();
     globalThis.pilotDevices?.reset();
     Bus70Notices.reset();Bus70Maintenance.reset();Bus70ManagerLive.close(true);
     Bus70Replacement.reset();
@@ -4529,7 +4552,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.20'
+    native:hasAndroidBridge,version:'89.22'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
@@ -4680,6 +4703,10 @@
     if(!driverAlertSettings.voice){document.getElementById("alertStatus").textContent="음성 안내를 켜고 설정을 저장한 뒤 시험하세요.";return;}
     fireDriverAlert("음성 시험","음성 시험입니다. 안내가 들리는지 확인해 주세요.");
     document.getElementById("alertStatus").textContent="휴대폰 음량을 확인하세요. 화면을 닫은 상태의 알람 시험은 아닙니다.";
+  });
+  const installGuide = Bus70DriverInstall.init({
+    native: () => hasAndroidBridge() || hasNativeLocationBridge(),
+    download: () => apiPost({action:"session", operation:"driverInstallApk", token:authToken}, 90000)
   });
   configureMobileCompatibility();
 

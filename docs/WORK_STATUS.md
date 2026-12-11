@@ -1,3 +1,9 @@
+## 2026-12-11 — mobile installation at verified driver sign-in (web 89.22)
+
+- An authenticated driver sees device-specific installation instructions once per account and browser. The guide can be reopened from driver alert settings. A cached identity alone does not show it. iPhone/iPad users can add the web app in Safari. Android users can request the signed version 101 APK and confirm installation on their device.
+- The Apps Script session handler checks the current role, active driver and roster before opening the private APK in the deployment owner’s My Drive root. It validates the pinned SHA-256 before sending bytes. The web and service worker contain no APK or public download URL. The existing APK does not require rebuilding.
+- Roll out the verified APK in the private root and update the existing bound server before validating the Android download with an approved account. Hardware installation and locked-screen operation require a handset.
+
 ## 2026-12-01 — speech emphasis and rotation recovery published; Android 100 available
 
 - PR85 merged with expected head `a9995867b796adce7b9a7d2fe25cba00caad3dcc` at `ad21c39c54f5afcc6dc32b5fda7976d4ea97fc19`. The merged tree `342aac74890a66afd9d762ab98eed6d7dedeaa3e` equals the reviewed final tree.
