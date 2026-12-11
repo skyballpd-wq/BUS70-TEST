@@ -45,6 +45,7 @@ const {chromium, webkit} = require('playwright');
       await page.evaluate(role=>openDriverScreen(fixtureDriver,false,false,role,true),s.role||'');
       assert.equal(await dialog.isVisible(),!!s.offered);
       if(s.offered) {
+        assert.equal(await dialog.evaluate(el=>el.matches(':modal')),false,'first guide leaves the dispatch screen usable');
         const get=page.locator('#driverInstallGet');
         assert.equal(await get.isVisible(),s.ua==='Android');
         if(s.ua==='Android') {
@@ -60,6 +61,7 @@ const {chromium, webkit} = require('playwright');
         assert.equal(await dialog.isVisible(),false);
         await page.evaluate(()=>document.querySelector('#driverInstallOpen').click());
         assert.equal(await dialog.isVisible(),true);
+        assert.equal(await dialog.evaluate(el=>el.matches(':modal')),true);
         await page.evaluate(()=>showLoginScreen());
         assert.equal(await dialog.isVisible(),false);
         assert.equal(await page.locator('#driverInstallRetry').getAttribute('href'),null);

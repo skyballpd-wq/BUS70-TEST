@@ -37,19 +37,26 @@
       open.hidden = true;
     }
 
-    function show() {
-      if (!owner || dialog.open) return;
+    function show(manual = false) {
+      if (!owner) return;
+      if (dialog.open) {
+        if (!manual || !dialog.classList.contains('inline-guide')) return;
+        dialog.close();
+        release();
+      }
       const android = os === 'android';
       byId('Title').textContent = android ? '안드로이드 운행 앱 설치' : 'iPhone·iPad 홈 화면에 추가';
       byId('Help').textContent = android
         ? '화면을 잠그거나 다른 앱을 사용할 때도 GPS를 기록하려면 운행 앱을 설치하세요. 받은 APK를 열고 설치 또는 업데이트를 눌러 주세요. 설치 권한을 묻는 경우 이 파일을 받은 브라우저에 허용하세요.'
         : 'Safari에서 이 페이지를 열고 공유 → 홈 화면에 추가 → 추가를 눌러 주세요. 홈 화면 웹앱은 화면을 보는 동안 GPS를 기록합니다.';
       get.hidden = !android;
-      dialog.showModal();
+      dialog.classList.toggle('inline-guide', !manual);
+      if (manual) dialog.showModal();
+      else dialog.show();
       try { localStorage.setItem('bus70.install.shown.' + owner, '1'); } catch (ignore) {}
     }
 
-    open.onclick = show;
+    open.onclick = () => show(true);
     byId('Close').onclick = () => dialog.close();
     dialog.addEventListener('close', () => { if (!dialog.open) release(); });
 
