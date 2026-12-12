@@ -904,6 +904,7 @@
 <link rel="stylesheet" href="./driver-viewport.css?v=8918">
 <link rel="stylesheet" href="./operations-notices.css?v=894">
 <link rel="stylesheet" href="./maintenance-board.css?v=895">
+  <link rel="stylesheet" href="./manager-photo-panel.css?v=8924">
 </head>
 
 <body>
@@ -1160,6 +1161,35 @@
       <button id="managerLoad" type="button">기사·차량 불러오기</button>
       <div class="manager-savebar"><button id="managerSave" type="button" hidden>배차 저장</button><div id="managerStatus" class="manager-status" aria-live="polite"></div></div>
       <details id="managerSupport"><summary>다른 노선 지원기사 배정</summary><label class="manager-support-approval"><input id="managerCrossRoute" type="checkbox"> 타노선 지원 배차 승인</label><label for="managerCrossRouteReason">지원 사유</label><input id="managerCrossRouteReason" placeholder="지원 사유 입력"></details>
+      <details id="photoPanel" class="timetable-editor-panel" hidden>
+        <summary>시간표 사진으로 탕별 시각 등록</summary>
+        <p class="hint">제목부터 마지막 순차까지 표 전체가 보이는 사진을 선택하세요. 상황판 사진 없이도 이 기기에서 읽습니다. 기사·차량은 현재 배차 화면 기준입니다.</p>
+        <label for="managerTimePhoto">배차 시간표 사진</label>
+        <input id="managerTimePhoto" type="file" accept="image/jpeg,image/png,image/webp">
+        <div class="photoTools" id="photoControls" hidden>
+          <button type="button" id="photoRotate" class="secondary">오른쪽 90° 회전</button>
+          <button type="button" id="photoDiscard" class="secondary">사진·초안 닫기</button>
+        </div>
+        <p id="photoStatus" role="status"></p>
+        <div id="photoReview" hidden>
+          <strong id="photoStamp"></strong>
+          <fieldset id="photoFields">
+            <div id="photoSource"></div>
+            <div class="photoTools">
+              <button type="button" id="photoRestore" class="secondary">원장값 사용</button>
+              <button type="button" id="photoCheck">이 칸 확인</button>
+              <button type="button" id="photoNext" class="secondary">확인할 칸 찾기</button>
+            </div>
+            <div id="photoTotals" role="status"></div>
+            <div id="photoScroll" tabindex="0" aria-label="탕별 사진 판독 결과">
+              <table id="photoTable" aria-label="순차별 예정시각"></table>
+            </div>
+            <label id="photoConsent"><input id="photoConfirm" type="checkbox"> 사진의 날짜·노선과 순차별 전체 시각을 대조했습니다.</label>
+            <button id="photoSave" type="button" disabled>원장 저장 · 재확인</button>
+            <small>24시간제 · 익일은 자정 이후입니다. 저장하면 기사 화면의 예정시각에 적용됩니다. 실운행 기록은 유지됩니다.</small>
+          </fieldset>
+        </div>
+      </details>
       <div id="managerRows"></div>
       <section id="dispatchPrintPanel" hidden>
         <button id="dispatchPreview" type="button">저장 재확인 · 상황판과 전체 시간표 출력</button>
@@ -1199,10 +1229,9 @@
         <button id="managerStopImportApply" type="button" hidden>검증한 정류장 원장 적용</button>
       </details>
       <details class="timetable-editor-panel"><summary>상황판 사진 대조·공유</summary>
-      <p class="hint">사진 OCR은 이름·차량 끝 세 자리·첫 발차 시각이 사진에 있는지만 확인합니다. 순차별 연결과 전체 시각은 출력본에서 대조하세요. 사진 선택만으로 시간표가 등록되지는 않습니다.</p>
+      <p class="hint">상황판 사진에서 기사명과 차량 끝 세 자리를 찾습니다. 시간표 사진은 위의 ‘시간표 사진으로 탕별 시각 등록’에서 선택하세요.</p>
       <label for="managerBoardPhoto">배차 상황판 사진</label><input id="managerBoardPhoto" type="file" accept="image/jpeg,image/png,image/webp">
-      <label for="managerTimePhoto">배차 시간표 사진</label><input id="managerTimePhoto" type="file" accept="image/jpeg,image/png,image/webp">
-      <button id="managerOcr" class="secondary" type="button" hidden>사진 OCR 대조</button>
+      <button id="managerOcr" class="secondary" type="button" hidden>상황판 기사·차량 대조</button>
       <button id="managerGenerate" class="secondary" type="button" hidden>배차 현황 이미지 생성</button>
       </details>
       <div id="managerOutput" class="manager-output" hidden>
@@ -1372,7 +1401,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.23
+    소신여객 통합 운행관리 TEST · v89.24
   </footer>
 
 </div>
@@ -1380,6 +1409,8 @@
 
   <script src="./manager-ocr.js?v=11"></script>
   <script src="./manager-print.js?v=8923"></script>
+  <script src="./manager-time-photo.js?v=8924"></script>
+  <script src="./manager-photo-panel.js?v=8924"></script>
 <script src="./login-korean.js"></script>
 <script src="./driver-install.js?v=8922"></script>
 <script src="./device-status.js?v=8920"></script>
@@ -1608,7 +1639,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.23";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.24";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1804,6 +1835,7 @@
   }
 
   function clearLocalAuth() {
+    globalThis.BusPhotoPanel?.reset(true);
     resetDispatchPrint(true);
     installGuide.reset();
     globalThis.pilotDevices?.reset();
@@ -4206,6 +4238,7 @@
   }
 
   function resetManagerTimetableEditor(hidePanel=false){
+    globalThis.BusPhotoPanel?.reset(hidePanel);
     resetDispatchPrint(hidePanel);
     managerTimetableRequestId++;managerTimetableData=null;
     const loadButton=document.getElementById("managerTimetableLoad");if(loadButton){loadButton.disabled=false;loadButton.textContent="전체 시간표 불러오기";}
@@ -4309,6 +4342,7 @@
   }
 
   async function saveManagerTimetable(){
+    if(globalThis.BusPhotoPanel?.pending())return managerNotice("검토 중인 사진 시간표를 먼저 확인하거나 사진·초안을 닫으세요.",true);
     if(!managerTimetableData)return managerNotice("먼저 전체 시간표를 불러오세요.",true);
     const collected=managerTimetableChanges(),reason=document.getElementById("managerTimetableReason").value.trim();
     if(collected.invalid)return managerNotice(collected.invalid+" 시간을 0720 또는 07:20 형식으로 입력하세요.",true);
@@ -4356,6 +4390,7 @@
   }
 
   async function previewDispatchPrint() {
+    if(globalThis.BusPhotoPanel?.pending())return managerNotice("검토 중인 사진 시간표를 먼저 확인하거나 사진·초안을 닫으세요.",true);
     if(!managerData||managerData.mode==="SUMMARY"||!authToken)return managerNotice("노선별 배차를 먼저 불러오세요.",true);
     resetDispatchPrint(false);
     const ticket=dispatchPrintTicket,signature=managerImageSignature(),token=authToken;
@@ -4399,6 +4434,7 @@
   }
 
   async function saveManagerDay() {
+    if(globalThis.BusPhotoPanel?.pending())return managerNotice("검토 중인 사진 시간표를 먼저 확인하거나 사진·초안을 닫으세요.",true);
     if (!managerData||managerData.mode==="SUMMARY") return managerNotice("먼저 노선의 기사·차량을 불러오세요.",true);
     const button=document.getElementById("managerSave");if(button.disabled)return;
     const assignments=managerAssignments(),date=document.getElementById("managerDate").value,route=document.getElementById("managerRoute").value,shift=document.getElementById("managerShift").value,token=authToken;
@@ -4439,6 +4475,7 @@
       }else{
         managerNotice(assignments.length+"개 순차의 기사·차량을 원장에서 재확인했습니다. 아래 출력 버튼에서 전체 시간표를 확인하세요.");
       }
+      await globalThis.BusPhotoPanel?.afterDispatch();
     } catch(error){if(current())managerNotice("저장 결과를 확인하지 못했습니다. 입력값은 유지했습니다. 다시 불러와 확인하세요.",true);}
     finally{editors.forEach(n=>n.disabled=false);button.disabled=false;if(current())button.textContent=assignments.length+"개 순차 저장";}
   }
@@ -4456,29 +4493,26 @@
   async function compareManagerOcr() {
     if (!managerData) return managerNotice("먼저 기사·차량을 불러오세요.", true);
     const board = document.getElementById("managerBoardPhoto").files[0];
-    const timetable = document.getElementById("managerTimePhoto").files[0];
-    if (!board || !timetable) return managerNotice("상황판과 시간표 사진 2장을 선택하세요.", true);
-    const button = document.getElementById("managerOcr"); button.disabled = true; button.textContent = "이 기기에서 OCR 판독 중...";
+    if(!board)return managerNotice("상황판 사진을 선택하세요.",true);
+    const token=authToken,signature=managerImageSignature(),ticket=managerRequestId;
+    const current=()=>ticket===managerRequestId&&token===authToken&&signature===managerImageSignature();
+    const button=document.getElementById("managerOcr");button.disabled=true;button.textContent="상황판 판독 중…";
     try {
-      const Tesseract = await loadTesseract();
-      const boardResult = await Tesseract.recognize(board, "kor+eng");
-      const timeResult = await Tesseract.recognize(timetable, "kor+eng");
-      const boardText = String(boardResult.data.text || "");
-      const timeText = String(timeResult.data.text || "");
-      const shift = document.getElementById("managerShift").value;
-      const driversForShift = managerData.drivers.filter(v => v.shift === shift);
-      const sequences = [...document.querySelectorAll(".manager-row")].map(row => Number(row.dataset.sequence));
-      const assignments = managerAssignments();
-      const suggestions = window.Bus70Ocr.verify(boardText,timeText,assignments,driversForShift,managerData.vehicles,managerData.departures);
-      const mismatches = [];
-      suggestions.forEach(v => {
-        if (!v.driverMatched) mismatches.push(v.sequence + "순차 기사명");
-        if (!v.vehicleMatched) mismatches.push(v.sequence + "순차 차량");
-        if (!v.timeMatched) mismatches.push(v.sequence + "순차 출발시간");
-      });
-      managerNotice(mismatches.length ? "입력값과 사진을 대조했습니다. 직접 확인 필요: " + mismatches.join(", ") : "사진에서 이름·차량 끝 세 자리·첫 발차 후보를 찾았습니다. 순차 및 전체 시간표는 별도 대조가 필요합니다.", Boolean(mismatches.length));
-    } catch (error) { console.error(error); managerNotice("OCR 판독에 실패했습니다. 사진 방향·초점·전체 표 포함 여부를 확인하세요.", true); }
-    finally { button.disabled=false; button.textContent="사진 OCR 대조"; }
+      const Tesseract=await loadTesseract();
+      if(!current())return;
+      const result=await Tesseract.recognize(board,"kor+eng");
+      if(!current())return;
+      const shift=document.getElementById("managerShift").value;
+      const drivers=managerData.drivers.filter(v=>v.shift===shift);
+      const suggestions=window.Bus70Ocr.verify(String(result.data.text||""),"",managerAssignments(),drivers,managerData.vehicles,managerData.departures);
+      const diff=[];
+      for(const v of suggestions){
+        if(!v.driverMatched)diff.push(v.sequence+"순차 기사명");
+        if(!v.vehicleMatched)diff.push(v.sequence+"순차 차량");
+      }
+      managerNotice(diff.length?"상황판에서 확인 필요 · "+diff.join(", "):"기사명과 차량 끝 세 자리를 찾았습니다. 순차 연결을 확인하세요.",!!diff.length);
+    }catch(error){if(current())managerNotice("상황판 판독에 실패했습니다. 사진 방향·초점을 확인하세요.",true);}
+    finally{button.disabled=false;button.textContent="상황판 기사·차량 대조";}
   }
 
   function managerImageDateLabel(value) {
@@ -4628,6 +4662,7 @@
   document.getElementById("managerStopImportPreview").addEventListener("click",previewManagerStopImport);
   document.getElementById("managerStopImportApply").addEventListener("click",applyManagerStopImport);
   document.getElementById("managerStopImportPanel").addEventListener("toggle",event=>{if(event.target.open&&!managerStopImportData)loadManagerStopImportStatus();});
+  globalThis.BusPhotoPanel?.bind();
   document.getElementById("managerOcr").addEventListener("click",compareManagerOcr);
   document.getElementById("managerGenerate").addEventListener("click",generateManagerImage);
   document.getElementById("managerShare").addEventListener("click",shareManagerImage);
@@ -4664,7 +4699,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.23'
+    native:hasAndroidBridge,version:'89.24'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
