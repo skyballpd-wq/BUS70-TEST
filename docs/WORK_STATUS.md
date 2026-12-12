@@ -1,3 +1,9 @@
+## Manager dispatch verification and print · web 89.23
+
+- Both manager roles can re-read saved assignments and the dated schedule before printing. The combined view uses full vehicle numbers, preserves actual trip numbering and indicates checkpoints, partial trips and arrivals after midnight. Mismatched, incomplete and draft data cannot be printed as confirmed. The photo comparison remains a presence check only.
+- The web performs a fresh read following a save, checks the selected date, route, shift and every assignment, and keeps the input on mismatches. The print frame is cleared on edits and session resets.
+- The separate private server patch for ManagerDispatch.gs requires review against the current bound project before deployment. It checks prior assignments, groups changed writes, attempts recovery on failed writes, and exposes previous confirmed service patterns only for manager review on routes missing a dated schedule. A repository merge alone cannot update the bound server. The checks do not constitute a cross-sheet transaction or physical device validation.
+
 ## 2026-12-11 — mobile installation at verified driver sign-in (web 89.22)
 
 - An authenticated driver sees device-specific installation instructions once per account and browser. The guide can be reopened from driver alert settings. A cached identity alone does not show it. iPhone/iPad users can add the web app in Safari. Android users can request the signed version 101 APK and confirm installation on their device.

@@ -35,13 +35,16 @@ for(const changedZone of [{...zone,positionBasis:'FACILITY_POINT'},{...zone,type
  assert.equal(noFallback.warning,null);assert.equal(noFallback.notify,false,'rejected zone never falls back to a nearby facility');
 }
 const html=fs.readFileSync('index.html','utf8');const body=html.slice(html.indexOf('  async function saveManagerDay()'),html.indexOf('  function loadTesseract()'));
-const fields={managerSave:{disabled:false},managerDate:{value:scope.date},managerRoute:{value:'5'},managerShift:{value:'B'},managerCrossRoute:{checked:false},managerCrossRouteReason:{value:''}};
-const assignments=[{sequence:1,driverId:'TEST-DRIVER',vehicleId:'TEST-CAR'}],data={date:scope.date,route:'5',assignments:assignments.map(a=>({...a,shift:'B',dispatchId:'UNCHANGED'}))};
+require('../manager-print.js');
+const fields={managerOutput:{},managerTimetableSave:{disabled:false},managerSave:{disabled:false},managerDate:{value:scope.date},managerRoute:{value:'5'},managerShift:{value:'B'},managerCrossRoute:{checked:false},managerCrossRouteReason:{value:''}};
+const assignments=[{sequence:1,driverId:'TEST-DRIVER',vehicleId:'TEST-CAR'}],data={ok:true,operatingShift:'B',date:scope.date,route:'5',assignments:assignments.map(a=>({...a,shift:'B',dispatchId:'UNCHANGED'}))};
 let renders=0,posts=0,resolve;const notices=[];
-const ctx=vm.createContext({console,Set,document:{getElementById:id=>fields[id],querySelectorAll:()=>[]},managerData:{...data,schedulePrediction:{predicted:true}},authToken:'synthetic',managerRequestId:1,managerAssignments:()=>assignments,managerNotice:(...x)=>notices.push(x),renderManagerRows:()=>renders++,apiPost:async()=>{posts++;return {ok:true,data}}});vm.runInContext(body,ctx);
+const ctx=vm.createContext({console,Set,BusManagerPrint:globalThis.BusManagerPrint,managerTimetableChanges:()=>({changes:[]}),resetDispatchPrint:()=>{},confirm:()=>true,document:{getElementById:id=>fields[id],querySelectorAll:()=>[]},managerData:{...data,schedulePrediction:{predicted:true}},authToken:'synthetic',managerRequestId:1,managerAssignments:()=>assignments,managerNotice:(...x)=>notices.push(x),renderManagerRows:()=>renders++,apiPost:async body=>{posts++;if(posts===1){assert.equal(body.action,'saveManagerDispatchDay');return {ok:true,data}}assert.equal(body.action,'managerDispatchBootstrap');return data}});vm.runInContext(body,ctx);
 (async()=>{
- await ctx.saveManagerDay();assert.equal(renders,1);assert.equal(ctx.managerData.schedulePrediction,undefined);assert.equal(posts,1);
- ctx.apiPost=()=>new Promise(r=>resolve=r);const pending=ctx.saveManagerDay();await ctx.saveManagerDay();assert.equal(posts,1,'duplicate call while disabled makes no extra request');fields.managerRoute.value='23';ctx.managerRequestId++;resolve({ok:true,data});await pending;assert.equal(renders,1,'late save response cannot replace another route');
+ await ctx.saveManagerDay();assert.equal(renders,1);assert.equal(ctx.managerData.schedulePrediction,undefined);assert.equal(posts,2);
+ ctx.apiPost=async body=>body.action==='managerDispatchBootstrap'?{...data,assignments:[{...data.assignments[0],driverId:'OTHER'}]}:{ok:true,data};
+ await ctx.saveManagerDay();assert.equal(renders,1);assert.match(notices.at(-1)[0],/1순차 확인 필요/);
+ ctx.apiPost=()=>new Promise(r=>resolve=r);const pending=ctx.saveManagerDay();await ctx.saveManagerDay();assert.equal(posts,2,'duplicate call while disabled makes no extra request');fields.managerRoute.value='23';ctx.managerRequestId++;resolve({ok:true,data});await pending;assert.equal(renders,1,'late save response cannot replace another route');
  fields.managerRoute.value='5';ctx.apiPost=async()=>({ok:false,message:'시험 오류'});await ctx.saveManagerDay();assert.equal(notices.at(-1)[0],'시험 오류');assert(!fields.managerSave.disabled);
  console.log('Four observed stop peers, departure/completion and stale/same-stop isolation, overspeed/direction/GPS boundaries, persisted manager rendering and stale responses passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
