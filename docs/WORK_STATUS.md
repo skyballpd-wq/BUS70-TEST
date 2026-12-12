@@ -1,3 +1,10 @@
+## Photo timetable to planned trips · web 89.24
+
+- A manager or master can select a single printed time sheet after loading a route and date. This does not require a board photo or a third-party OCR service. The Android WebView uses the same hosted page and existing image picker.
+- The browser detects grid rules, isolates numeric glyphs, votes across five local contrast / crop settings and maps them by the source trip numbers. The compact classifier contains only quantised digit weights. It requires a legible complete grid with one printed band and one notes band per sequence. Photographs, assignments and timetables stay out of the static bundle and service-worker cache.
+- Compare every candidate with the source before accepting it. A highlighted discrepancy or weak candidate needs individual review. No GPS events are generated. Existing private deployment 88 supplies the dated trip layout or a compatible prediction. If no compatible layout exists, or a control point differs, the editor stops short of writing. Confirm unchanged predictions by saving assignments.
+- Reuse routeTimetableBulkSave after checking the previous values, then reload and compare the entire schedule. No server deployment or APK upgrade is required for this web change. Real-device picker and authenticated driver refresh remain field checks. CI uses synthetic data.
+
 ## Manager dispatch verification and print · web 89.23
 
 - Both manager roles can re-read saved assignments and the dated schedule before printing. The combined view uses full vehicle numbers, preserves actual trip numbering and indicates checkpoints, partial trips and arrivals after midnight. Mismatched, incomplete and draft data cannot be printed as confirmed. The photo comparison remains a presence check only.

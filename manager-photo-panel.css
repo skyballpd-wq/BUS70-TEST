@@ -1,0 +1,27 @@
+#photoPanel {min-width:0;max-width:100%;background:#f5f9ff}
+#photoPanel [hidden] {display:none!important}
+#photoPanel summary {font-size:15px;cursor:pointer}
+#photoPanel p,#photoFields small {font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#photoStatus {color:#145442;font-weight:700}
+#photoStatus.problem {color:#a72919}
+#photoFields {padding:0;margin:8px 0;min-width:0;border:none}
+#photoSource {display:flex;gap:10px;align-items:center;background:#fff;border:1px solid #cedbea;padding:8px;border-radius:8px;line-height:1.6;font-size:13px;overflow-wrap:anywhere}
+#photoSource canvas {width:min(34%,136px);height:auto;flex-shrink:0}
+#photoPanel .photoTools {display:flex;gap:5px;margin:7px 0}
+#photoPanel .photoTools button {margin:0;padding:6px 2px;min-width:0;width:auto;flex:1;min-height:42px;font-size:13px;line-height:1.3;white-space:normal;word-break:keep-all}
+#photoTotals {margin:9px 0;font-weight:700;font-size:13px;color:#263e60}
+#photoScroll {overflow:auto;max-height:clamp(196px,41vh,590px);background:#fff;border:1px solid #becddd;border-radius:8px}
+#photoTable {table-layout:auto;width:max-content;min-width:100%;border-spacing:0;border-collapse:separate;text-align:center;font-variant-numeric:tabular-nums}
+#photoTable th,#photoTable td {background:white;font-size:13px;border-right:1px solid #acc0d7;border-bottom:1px solid #acc0d7;padding:3px 5px;vertical-align:middle;white-space:nowrap}
+#photoTable th {position:sticky;color:#173962;background:#e4eef9;z-index:1;left:0;padding:7px}
+#photoTable thead th {top:0;left:auto;color:white;background:#193f70;z-index:2}
+#photoTable thead th:first-child {left:0;z-index:3}
+#photoTable .photoTime {display:flex;align-items:center;gap:5px;padding:2px 4px;margin:0;border-radius:4px;background:white;font-size:12px;font-weight:500}
+#photoTable .photoTime input {width:64px;height:32px;min-height:0;padding:2px;margin:0;font-size:16px;font-weight:700;color:#102f50;text-align:center;border:1px solid #cedbea;border-radius:4px}
+#photoTable .photoTime small {font-size:11px;min-width:22px}
+#photoTable [data-flag=review] {background:#ffedbf;color:#7c3a08}
+#photoTable [data-flag=change] {background:#dcf6ed;color:#115343}
+#photoTable .photoTime:focus-within {outline:2px solid #1d60b8}
+#photoConsent {display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px;line-height:1.5}
+#photoConfirm {width:20px;height:20px;flex-shrink:0;margin:0}
+#photoPanel button:disabled {opacity:.55}
