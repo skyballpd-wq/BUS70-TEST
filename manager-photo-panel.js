@@ -17,16 +17,17 @@ function status(text,bad=false){
   $('photoStatus').textContent=text;
   $('photoStatus').classList.toggle('problem',bad);
 }
-function clear(hide=false){
+function clear(hide=false,keepFile=false){
   session=null;
   $('photoPanel').hidden=hide;
   $('photoTable').replaceChildren();
   $('photoSource').replaceChildren();
   $('photoReview').hidden=true;
   $('photoControls').hidden=true;
+  $('photoFields').disabled=false;
   $('photoStamp').textContent='';
   $('photoConfirm').checked=false;
-  $('managerTimePhoto').value='';
+  if(!keepFile)$('managerTimePhoto').value='';
   $('managerTimePhoto').disabled=false;
   $('photoSave').disabled=false;
   status('');
@@ -60,10 +61,11 @@ function verify(s,data){
 }
 function decode(file){
   return new Promise((resolve,reject)=>{
-    const img=new Image(),url=URL.createObjectURL(file);
-    img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};
-    img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('사진을 열지 못했습니다. JPG, PNG 또는 WebP로 선택하세요.'));};
-    img.src=url;
+    const img=new Image(),source=new FileReader();
+    source.onerror=img.onerror=()=>reject(Error('사진을 열지 못했습니다. JPG, PNG 또는 WebP로 선택하세요.'));
+    img.onload=()=>resolve(img);
+    source.onload=()=>{img.src=source.result;};
+    source.readAsDataURL(file);
   });
 }
 function pixels(s){
@@ -187,7 +189,7 @@ async function choose(){
   if(session?.result&&!session.saved&&!confirm('검토 중인 사진과 수정한 시각을 지우고 새 사진을 읽을까요?')){
     $('managerTimePhoto').value='';return;
   }
-  clear();
+  clear(false,true);
   const s=session={token:authToken,request:managerRequestId,date:managerData.date,route:String(managerData.route),
     shift:$('managerShift').value,angle:0};
   if(!active(s)||!['A','B'].includes(s.shift))return reset(true);
@@ -304,6 +306,7 @@ function bind(){
   });
   $('photoConfirm').addEventListener('change',()=>{session.awaitAssignment=false;count(session);});
   $('photoSave').addEventListener('click',save);
+  $('managerTimetableRows').addEventListener('input',()=>{if(session?.saved||session?.awaitAssignment)clear();});
   $('managerRows').addEventListener('change',labels);
   $('managerCrossRoute').addEventListener('change',labels);
 }

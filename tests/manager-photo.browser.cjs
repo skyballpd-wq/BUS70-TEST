@@ -42,8 +42,11 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   const file={name:'test.png',mimeType:'image/png',buffer:Buffer.from(pixels,'base64')};
   for(let i=0;i<2;i++){
    await page.evaluate(flag=>{window.stale=flag;window.calls=[];},!i);
-   await page.locator('#managerTimePhoto').setInputFiles(file);
-   await page.waitForFunction(()=>document.querySelectorAll('#photoTable input').length===6);
+   await page.locator('#managerTimePhoto').setInputFiles({...file,name:'sheet-'+i+'.png'});
+   await page.waitForFunction(()=>document.querySelectorAll('#photoTable input').length===6||document.getElementById('photoStatus').classList.contains('problem'),null,{timeout:10000}).catch(async e=>{
+     console.error('review state',width,i,await page.locator('#photoStatus').innerText(),await page.evaluate(()=>window.calls));throw e;
+   });
+   assert.equal(await page.locator('#photoTable input').count(),6,await page.locator('#photoStatus').innerText());
    assert.equal(await page.locator('#photoTable input').nth(1).inputValue(),'07:12');
    assert.ok(await page.locator('#photoSave').isDisabled());
    assert.match(await page.locator('#photoTable').innerText(),/시험기사/);

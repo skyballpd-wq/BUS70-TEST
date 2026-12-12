@@ -2,8 +2,8 @@
 
 - A manager or master can select a single printed time sheet after loading a route and date. This does not require a board photo or a third-party OCR service. The Android WebView uses the same hosted page and existing image picker.
 - The browser detects grid rules, isolates numeric glyphs, votes across five local contrast / crop settings and maps them by the source trip numbers. The compact classifier contains only quantised digit weights. It requires a legible complete grid with one printed band and one notes band per sequence. Photographs, assignments and timetables stay out of the static bundle and service-worker cache.
-- Compare every candidate with the source before accepting it. A highlighted discrepancy or weak candidate needs individual review. No GPS events are generated. Existing private deployment 88 supplies the dated trip layout or a compatible prediction. If no compatible layout exists, or a control point differs, the editor stops short of writing. Confirm unchanged predictions by saving assignments.
-- Reuse routeTimetableBulkSave after checking the previous values, then reload and compare the entire schedule. No server deployment or APK upgrade is required for this web change. Real-device picker and authenticated driver refresh remain field checks. CI uses synthetic data.
+- Compare every candidate with the source before accepting it. A highlighted discrepancy or weak candidate needs individual review. No GPS events are generated. Private deployment 89 supplies the dated trip layout or a compatible prediction. If no compatible layout exists, or a control point differs, the editor stops short of writing. Confirm unchanged predictions by saving assignments.
+- Reuse routeTimetableBulkSave after checking the previous values, then reload and compare the entire schedule. The private server update retains the control point, time and purpose on trip revisions. The hosted client does not require an APK upgrade. Real-device picker and authenticated driver refresh remain field checks. CI uses synthetic data.
 
 ## Manager dispatch verification and print · web 89.23
 
