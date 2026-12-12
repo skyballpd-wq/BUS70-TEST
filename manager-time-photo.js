@@ -94,6 +94,19 @@ function detect(img,rows,groups){
     }
   }
   cols.push(x[groups]);
+  // The lower boundary sometimes belongs to another printed sequence.
+  // Ignore unfilled rows reserved for notes on weekday sheets.
+  const step=y[rows].p-y[rows-1].p;
+  const next=H.find(q=>Math.abs(q.p-y[rows].p-step)<step*.13&&Math.abs(q.slope-y[rows].slope)<.018);
+  if(next&&next.p<=h+step*.55){
+    const extra={x:cols,y:[y[rows],next]};
+    let n=0;
+    for(let i=0;i<groups*3;i++){
+      const rect=box(extra,0,i);
+      if(readNumber(img,rect,0)?.score>2&&readNumber(img,rect,1)?.score>2)n++;
+    }
+    if(n>=4)throw Error('사진에 원장보다 많은 순차가 있습니다. 날짜·노선과 운행 유형을 확인하세요.');
+  }
   return {x:cols,y};
 }
 function box(grid,row,col){
@@ -321,6 +334,13 @@ function layout(trips){
 function scan(img,trips){
   const {rows,groups,cells}=layout(trips);
   const grid=detect(img,rows,groups);
+  const occupied=new Set(cells.map(c=>c.s+'|'+c.col));
+  for(let s=1;s<=rows;s++)for(let col=0;col<3*groups;col++){
+    if(occupied.has(s+'|'+col))continue;
+    const rect=box(grid,s-1,col);
+    if(readNumber(img,rect,0)?.score>3&&readNumber(img,rect,1)?.score>3)
+      throw Error(s+'순차 '+(Math.floor(col/3)+1)+'탕에 원장 구성과 다른 인쇄 시각이 있습니다. 운행 유형을 확인하세요.');
+  }
   let previous=209,sequence=0,found=0;
   for(const c of cells){
     if(c.s!==sequence){previous=209;sequence=c.s;}

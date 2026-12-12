@@ -70,7 +70,7 @@ function decode(file){
 }
 function pixels(s){
   const image=s.image,w=image.naturalWidth,h=image.naturalHeight;
-  const scale=Math.min(1,3200/Math.max(w,h));
+  const scale=Math.min(1,2048/Math.max(w,h));
   const canvas=node('canvas'),sideways=s.angle%2;
   canvas.width=Math.round((sideways?h:w)*scale);
   canvas.height=Math.round((sideways?w:h)*scale);
