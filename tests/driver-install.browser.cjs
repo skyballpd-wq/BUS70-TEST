@@ -10,8 +10,8 @@ const {chromium, webkit} = require('playwright');
   try {
     const scenarios = [
       {ua:'Android', offered:true}, {ua:'iPhone', offered:true}, {ua:'iPhone',standalone:true},
-      {ua:'Macintosh',touch:5,offered:true}, {ua:'Macintosh'}, {ua:'Android',native:true},
-      {ua:'Android',standalone:true,offered:true}, {ua:'Android',role:'MANAGER'}
+      {ua:'Macintosh',touch:5,offered:true}, {ua:'Macintosh',offered:true},{ua:'Windows',offered:true,role:'MASTER'}, {ua:'Android',native:true},
+      {ua:'Android',standalone:true,offered:true}, {ua:'Android',role:'MANAGER',offered:true},{ua:'Android',role:'CENTER',offered:true}
     ];
     const payload = Buffer.from('signed APK download test fixture');
     const sha256 = crypto.createHash('sha256').update(payload).digest('hex');
@@ -49,12 +49,26 @@ const {chromium, webkit} = require('playwright');
         const get=page.locator('#driverInstallGet');
         assert.equal(await get.isVisible(),true);
         assert.equal(await page.getByRole('button',{name:'웹으로 계속'}).isVisible(),true);
-        if(s.ua!=='Android') {
+        if(s.ua==='iPhone'||s.touch) {
           assert.equal(await get.innerText(),'홈 화면 추가 안내');
           await get.click();
           await page.getByText(/Safari에서 공유/).waitFor();
         }
-        if(s.ua==='Android') {
+        if(s.role||(!s.touch&&s.ua==='Macintosh')){
+          assert.equal(await get.innerText(),'웹 앱 설치 안내');
+          await get.click();
+          assert.equal(await page.locator('#driverInstallRetry').getAttribute('href'),null);
+          await page.evaluate(()=>{
+            window.prompts=0;
+            const event=new Event('beforeinstallprompt',{cancelable:true});
+            event.prompt=async()=>{window.prompts++;return {outcome:'dismissed'}};
+            window.dispatchEvent(event);
+          });
+          await page.locator('#driverInstallPwa').click();
+          assert.equal(await page.evaluate(()=>window.prompts),1);
+          await page.getByText(/설치를 취소/).waitFor();
+        }
+        if(s.ua==='Android'&&!s.role) {
           await get.click();
           await page.getByText(/설치 파일을 받을 수 없습니다/).waitFor();
           await page.evaluate(f=>{apiPost=async()=>f;},{ok:true,filename:'BUS70-v101.apk',size:payload.length,apkBase64:payload.toString('base64'),sha256});
@@ -63,9 +77,9 @@ const {chromium, webkit} = require('playwright');
           assert.ok((await fs.promises.readFile(await download.path())).equals(payload));
         }
         await page.locator('#driverInstallClose').click();
-        await page.evaluate(()=>openDriverScreen(fixtureDriver,false,false,'',true));
+        await page.evaluate(role=>openDriverScreen(fixtureDriver,false,false,role,true),s.role||'');
         assert.equal(await dialog.isVisible(),false);
-        await page.evaluate(()=>document.querySelector('#driverInstallOpen').click());
+        await page.locator('#driverInstallMenu').click();
         assert.equal(await dialog.isVisible(),true);
         assert.equal(await dialog.evaluate(el=>el.matches(':modal')),true);
         await page.evaluate(()=>showLoginScreen());

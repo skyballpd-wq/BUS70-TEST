@@ -898,6 +898,9 @@
     #driverInstallDialog .install-choices { display:flex; flex-wrap:wrap; gap:8px; }
     #driverInstallDialog .install-choices button { flex:1 1 7.5rem; width:auto; min-height:44px; margin:0; }
     #driverInstallStatus:empty { display:none; }
+    .session-bar { flex-wrap:wrap; }
+    #driverInstallDialog a, .bus70-help a { display:inline-block; min-height:36px; padding:9px 5px; font-size:14px; color:#14507c; font-weight:600; text-underline-offset:3px; }
+    .bus70-help { text-align:center; padding-top:6px; }
     #driverInstallDialog [hidden] { display:none!important; }
   </style>
 <link rel="stylesheet" href="./accident-report.css?v=77">
@@ -968,6 +971,7 @@
         로그인
       </button>
 
+      <div class="bus70-help"><a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/#login" rel="noopener noreferrer" target="_blank">로그인 영상</a> · <a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/#install" rel="noopener noreferrer" target="_blank">기기별 설치 영상</a> · <a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/BUS70-Guide.pdf" rel="noopener noreferrer" target="_blank">안내서 PDF</a></div>
       <div id="message" class="message"></div>
       <details id="signupPanel" class="signup-panel">
         <summary>처음 오셨나요? 기사 가입 신청</summary>
@@ -993,7 +997,7 @@
     </section>
 
 
-    <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
+    <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button type="button" id="driverInstallMenu" hidden>설치 안내</button><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
     <dialog id="driverInstallDialog" aria-labelledby="driverInstallTitle" aria-describedby="driverInstallHelp">
       <h2 id="driverInstallTitle"></h2>
       <p id="driverInstallHelp"></p>
@@ -1001,8 +1005,10 @@
       <div class="install-choices">
         <button id="driverInstallClose" type="button" class="secondary">웹으로 계속</button>
         <button id="driverInstallGet" type="button"></button>
+        <button id="driverInstallPwa" type="button" hidden>웹 앱 설치</button>
       </div>
       <a id="driverInstallRetry" hidden>다시 다운로드</a>
+      <div><a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/#install" rel="noopener noreferrer" target="_blank">1분 설치 영상</a> · <a id="driverInstallTour" href="https://sosin-bus70.modest-calf-5388.chatgpt.site/#dispatch" rel="noopener noreferrer" target="_blank">기능 영상</a> · <a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/BUS70-Guide.pdf" rel="noopener noreferrer" target="_blank">안내서 PDF</a></div>
     </dialog>
     <details id="driverCard" class="driver-card"><summary>내 기사 정보</summary>
 
@@ -1071,7 +1077,7 @@
 
       <div id="alertSettings" class="settings-box" hidden>
         <h3>내 운행 알림</h3>
-        <button type="button" class="secondary" id="driverInstallOpen" hidden>휴대폰 설치 안내</button>
+        <button type="button" class="secondary" id="driverInstallOpen" hidden>기기별 설치 안내</button>
         <label class="check-row"><input id="deviceSharing" type="checkbox"> 실증 기기 상태 공유 (선택)</label>
         <p class="hint">이 기기에서 켜 두면 로그인 후 화면을 보는 동안 기기 종류·실행 방식·버전·접속 시각·GPS 권한과 수신 상태·음성 시험 결과를 마스터에게 공유합니다. 마지막 보고만 최대 6시간 보관하며 끄면 삭제를 요청합니다. 진단 보고에 위치 좌표는 포함되지 않습니다.</p>
         <div id="deviceShareStatus" role="status"></div>
@@ -1401,7 +1407,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.24
+    소신여객 통합 운행관리 TEST · v89.25
   </footer>
 
 </div>
@@ -1412,7 +1418,7 @@
   <script src="./manager-time-photo.js?v=8924"></script>
   <script src="./manager-photo-panel.js?v=8924"></script>
 <script src="./login-korean.js"></script>
-<script src="./driver-install.js?v=8922"></script>
+<script src="./driver-install.js?v=8925"></script>
 <script src="./device-status.js?v=8920"></script>
 <script src="./driver-signup.js?v=881"></script>
 <script src="./manager-replacement.js?v=8821"></script>
@@ -1639,7 +1645,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.24";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.25";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1756,7 +1762,7 @@
     document.getElementById("workChangeDate").value = calendarDateInSeoul();
     document.getElementById("incidentDate").value = calendarDateInSeoul();
     document.getElementById("adjustmentDate").value = calendarDateInSeoul();
-    installGuide.start(verified && Boolean(authToken) && !isStaff ? currentDriverId : "");
+    installGuide.start(verified && authToken ? currentDriverId : "", currentRole);
     if(!verified)return;
     globalThis.pilotDevices?.start();
     Bus70Notices.start();
@@ -1985,7 +1991,7 @@
     }
     localStorage.removeItem(REMEMBER_KEY);
     const legacy = readLegacyDriver();
-      if (legacy && !legacy.role) openDriverScreen(legacy, true, false);
+      if (legacy && !legacy.role) openDriverScreen(legacy, true, false, "", false);
   }
 
   function acceptLogin(data, requestedDate, remember) {
@@ -4699,7 +4705,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.24'
+    native:hasAndroidBridge,version:'89.25'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;

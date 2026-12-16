@@ -1,3 +1,10 @@
+## 2026-12-16 · Device and role choices at verified sign-in · web 89.25
+
+- The public BUS70 help page (https://sosin-bus70.modest-calf-5388.chatgpt.site/) hosts five one-minute illustrated walkthroughs and the PDF. It has no APK or personnel data. The main domain requires its own DNS and TLS verification.
+- After login or verified session restoration, offer web access and supported installation options by device and role. Keep the choice per account, role, OS and browser. Reopen from the session bar. Standalone sessions and the Android bridge skip redundant prompts. Android standalone drivers can still request the native package.
+- Use the browser install prompt only from a user gesture. Retain the private Android 101 endpoint for approved drivers only. No session token or account fields are passed to the public help page. No server, spreadsheet schema, APK or app signing changes.
+- Local checks cover the permission and checksum gates plus 24 role/device combinations and 3 installed cases. Physical-device installation and a live approved user download require field validation.
+
 ## Photo timetable to planned trips · web 89.24
 
 - A manager or master can select a single printed time sheet after loading a route and date. This does not require a board photo or a third-party OCR service. The Android WebView uses the same hosted page and existing image picker.
