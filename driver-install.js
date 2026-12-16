@@ -3,6 +3,13 @@
 (function (root) {
   'use strict';
 
+  // Leave blank until a reviewed, distributable App Store listing exists.
+  // No invitation codes, signed files, URL parameters or account fields here.
+  const reviewedStoreLink = '';
+  function storeLink(value) {
+    return typeof value === 'string' && /^https:\/\/apps\.apple\.com\/(?:kr\/)?app\/(?:[A-Za-z0-9%_-]+\/)?id[1-9][0-9]{5,14}$/.test(value)
+      && !/[\r\n]/.test(value) ? value : '';
+  }
   let promptEvent = null, installed = false, refresh = () => {};
   root.addEventListener('beforeinstallprompt', e => {
     e.preventDefault(); promptEvent = e; refresh();
@@ -19,12 +26,49 @@
     return 'PC';
   }
   const standalone = () => installed || root.navigator.standalone || root.matchMedia?.('(display-mode: standalone)').matches;
+  function installApplePanel(native) {
+    if (platform()!=='iOS' || native() || !document.createElement) return;
+    const hint = document.getElementById('iosInstallHint');
+    if (!hint || !hint.parentNode || document.getElementById('iosHomeReady')) return;
+    const panel=document.createElement('details');
+    const make=(tag,content)=>{const el=document.createElement(tag);el.textContent=content;return el;};
+    const ready=make('p','BUS70 홈 화면 웹 앱을 열었습니다. 기존 계정으로 로그인하세요. 잠금 중 GPS와 예약 알림은 지원하지 않습니다.');
+    ready.id='iosHomeReady'; ready.hidden=!standalone(); ready.className='hint';
+    panel.className='hint'; panel.id=hint.id; panel.hidden=!!standalone();
+    for(const el of [ready,panel])el.style.cssText='line-height:1.55;color:#194b59;padding:9px 12px;border-radius:10px;background:#eef8f8;overflow-wrap:anywhere';
+    const summary=make('summary','iPhone · iPad에서 BUS70 홈 화면에 추가');
+    summary.style.cssText='cursor:pointer;font-weight:700;padding:5px 0';
+    const steps=document.createElement('ol'); steps.style.cssText='padding-left:1.4em;margin:8px 0';
+    for(const line of [
+      'Safari에서 이 로그인 화면을 엽니다. 카카오톡 안이라면 Safari로 다시 여세요.',
+      '공유(위쪽 화살표) → 홈 화면에 추가를 누르세요. 안 보이면 목록 아래 동작 편집을 확인하세요.',
+      '웹 앱으로 열기가 보이면 켠 뒤 추가하세요. 홈 화면에서 아이콘을 열고 기존 계정으로 로그인하세요.'
+    ])steps.append(make('li',line));
+    const guide=make('a','아이폰 설치 안내서 PDF');
+    guide.href='https://sosin.win/BUS70-iPhone.pdf';guide.target='_blank';guide.rel='noopener noreferrer';
+    guide.style.cssText='display:block;padding:10px 0';
+    panel.append(summary,steps,make('span','화면 잠금 중 GPS 기록과 예약 알림은 지원하지 않습니다. 정차 중 설정하세요.'),guide);
+    hint.replaceWith(panel,ready);
+    const retry=document.getElementById('driverInstallRetry');
+    if(retry){
+      const ios=make('a','iPhone 기사 앱 받기');
+      ios.id='driverInstallIos';ios.hidden=true;ios.target='_blank';ios.rel='noopener noreferrer';
+      retry.before(ios);
+    }
+  }
   function init({native, download}) {
+    installApplePanel(native);
     const byId = id => document.getElementById('driverInstall' + id);
     const dialog = byId('Dialog'), open = byId('Open'), get = byId('Get');
     const retry = byId('Retry'), status = byId('Status');
     const menu = byId('Menu'), pwa = byId('Pwa'), tour = byId('Tour');
     let role = '', canGet = false;
+    const iosLink = byId('Ios');
+    if (status && status.style) status.style.whiteSpace='pre-line';
+    function releaseStoreLink() {
+      if (!iosLink) return;
+      iosLink.hidden=true; iosLink.removeAttribute('href');
+    }
     const key = () => 'bus70.onboard.8925.' + JSON.stringify([owner,role,os]);
     function remember(choice) {
       if (owner) try { localStorage.setItem(key(),choice); } catch (_) {}
@@ -33,6 +77,7 @@
 
     function release() {
       ++generation;
+      releaseStoreLink();
       if (url) URL.revokeObjectURL(url);
       url = '';
       retry.removeAttribute('href');
@@ -57,15 +102,21 @@
         release();
       }
       const ios = os === 'iOS';
+      const home = ios && !!standalone();
+      const href = ios && !role && storeLink(reviewedStoreLink);
+      releaseStoreLink();
+      if (iosLink && href) { iosLink.href=href; iosLink.hidden=false; }
       const label = {MANAGER:'소장',MASTER:'마스터',CENTER:'정비소'}[role] || (role?'관리자':'기사');
       const device = os === 'iOS' ? 'iPhone · iPad' : os;
       byId('Title').textContent = device + ' · ' + label + ' 이용 방식';
       byId('Help').textContent = canGet
         ? '웹에서 바로 이용하거나 승인 기사 전용 앱을 받을 수 있습니다. 다운로드 후 기기에서 설치를 확인하세요.'
-        : ios ? '웹을 계속 사용하거나 Safari에서 홈 화면에 추가하세요. 잠금 상태에서 위치 기록이 지속되지 않을 수 있습니다.'
+        : ios ? (home ? '홈 화면 웹 앱으로 실행 중입니다.' : 'Safari에서 이 운행 화면을 홈 화면에 추가할 수 있습니다.') +
+          ' 화면 잠금 중 GPS 자동기록과 예약 알림은 지원하지 않습니다.' +
+          (!role && !href ? ' iPhone 전용 앱은 배포 준비 중입니다.' : '')
         : '설치 없이 웹을 이용하거나 지원 브라우저에서 웹 앱을 설치하세요. 공용 PC에서는 자동 진입을 해제하고 업무 후 로그아웃하세요.';
-      tour.href = 'https://sosin-bus70.modest-calf-5388.chatgpt.site/#' + (role?'manager':'dispatch');
-      get.textContent = canGet?'안드로이드 앱 설치':ios?'홈 화면 추가 안내':'웹 앱 설치 안내';
+      tour.href = 'https://sosin.win/#' + (role?'manager':'dispatch');
+      get.textContent = canGet?'안드로이드 앱 설치':home?'설치 후 점검':ios?'홈 화면 추가 안내':'웹 앱 설치 안내';
       get.hidden = false;
       dialog.classList.toggle('inline-guide', !manual);
       if (manual) dialog.showModal();
@@ -104,7 +155,9 @@
       if (!owner || !dialog.open || get.disabled) return;
       if (!canGet) {
         status.textContent = os==='iOS'
-          ? 'Safari에서 공유 메뉴를 열고 홈 화면에 추가를 선택하세요. 웹 앱으로 열기가 보이면 켠 뒤 추가를 누르세요.'
+          ? (standalone()
+              ? '정차 중 오늘 날짜와 배차를 확인하세요. 위치 권한을 확인하고, 음성 안내를 켠 뒤 음성을 시험하세요. 운행 화면을 유지하세요.'
+              : '① 이 운행 화면을 Safari에서 여세요.\n② Safari에서 공유 → 홈 화면에 추가를 누르세요. 항목이 없으면 목록 아래 동작 편집을 확인하세요.\n③ 웹 앱으로 열기가 보이면 켠 뒤 추가하세요.\n④ 홈 화면 아이콘을 열어 기존 계정으로 로그인하세요.')
           : os==='Android' ? 'Chrome 메뉴에서 홈 화면에 추가 또는 앱 설치를 선택하세요. 항목이 없으면 웹으로 계속하세요.'
           : os==='macOS' ? 'Safari의 파일 메뉴에서 Dock에 추가를 선택하거나 Chrome의 설치 메뉴를 이용하세요. 항목이 없으면 웹으로 계속하세요.'
           : 'Chrome 또는 Edge의 주소창이나 메뉴에서 앱 설치를 선택하세요. 항목이 없으면 웹으로 계속하세요.';
@@ -153,7 +206,10 @@
       os = platform();
       owner = driverId; role = verifiedRole;
       canGet = os==='Android' && !role;
-      if (standalone() && !canGet) return;
+      if (standalone() && !canGet) {
+        if (os==='iOS') menu.hidden = false;
+        return;
+      }
       menu.hidden = false; open.hidden = !!role;
       try { if (localStorage.getItem(key())) return; } catch (_) {}
       show();
