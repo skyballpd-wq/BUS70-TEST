@@ -20,7 +20,7 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
      if(window.otherOffice&&liveRole==='MANAGER')offices[0]={name:'춘의',routes:['70-2']};
      return {ok:true,scopeVersion:1,role:liveRole,offices,observations:['75','70-2','6'].filter(r=>offices.some(o=>o.routes.includes(r)))};
    }
-   calls.push(body);if(deferred)return new Promise(resolve=>window.release=()=>resolve(makeData(body.route)));return makeData(body.route);}});Bus70ManagerLive.open();
+   calls.push({route:body.route,at:Date.now()});if(deferred)return new Promise(resolve=>window.release=()=>resolve(makeData(body.route)));return makeData(body.route);}});Bus70ManagerLive.open();
  });
  assert.deepEqual(await page.locator('#managerLiveRoute option').evaluateAll(os=>os.map(o=>o.value)),['ALL','5','23','70','75']);
  assert.equal(await page.locator('#managerLiveOffice').count(),0);
@@ -29,7 +29,17 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
  await page.waitForFunction(()=>document.querySelectorAll('.manager-live-track li').length===5);assert.equal(await page.locator('.manager-live-legs>div').count(),2);assert.match(await page.locator('#managerLivePanel').innerText(),/앞쪽 2정류장/);assert.match(await page.locator('#managerLivePanel').innerText(),/9099호/);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  if(process.env.CONTACT_LAYOUT_OUTPUT){fs.mkdirSync(process.env.CONTACT_LAYOUT_OUTPUT,{recursive:true});await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/manager-live-'+width+'.png',fullPage:true});}
- await page.clock.runFor(190000);await page.waitForFunction(()=>document.querySelectorAll('.manager-gap-warning').length>0);
+ // The alert requires 180 s between fresh samples. Cover the next complete poll even when the
+ // first browser task crosses a millisecond boundary after the timer is installed.
+ const assertWarning=async()=>{
+   await page.clock.runFor(150000);
+   assert.equal(await page.locator('.manager-gap-warning').count(),0,'no early warning');
+   await page.clock.runFor(81000);
+   const trace=await page.evaluate(()=>({samples:calls.filter(b=>b.route==='5').slice(-7).map(b=>b.at),board:document.querySelector('#managerLivePanel').innerText.slice(0,320)}));
+   assert.deepEqual(errors,[]);
+   assert(await page.locator('.manager-gap-warning').count()>0,JSON.stringify(trace));
+ };
+ await assertWarning();
  const warning=page.locator('.manager-gap-warning').first();await warning.getByRole('button',{name:'소장 확인',exact:true}).click();assert(await warning.getByRole('button',{name:'이 노선 공지',exact:true}).isEnabled());
  await page.evaluate(()=>window.noticeDrafts=[]);await page.evaluate(()=>{Bus70ManagerLive.close(true);});
  await page.evaluate(()=>{activeRoute='ALL';Bus70ManagerLive.open();});await page.waitForFunction(()=>document.querySelectorAll('.manager-live-route').length===4&&document.querySelectorAll('.manager-live-track li').length===20);
@@ -51,8 +61,7 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
  })));
  assert.match(await page.locator('.route-snapshot').first().innerText(),/좁음 2/);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
- await page.clock.runFor(190000);
- await page.waitForFunction(()=>document.querySelectorAll('.manager-gap-warning').length>0);
+ await assertWarning();
  assert.equal(await observation.locator('.manager-gap-warning,button').count(),0);
  await page.selectOption('#managerLiveRoute','75');
  assert.equal(await page.locator('.manager-live-route').count(),1);
