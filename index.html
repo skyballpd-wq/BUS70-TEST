@@ -1407,7 +1407,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.25
+    소신여객 통합 운행관리 TEST · v89.26
   </footer>
 
 </div>
@@ -1430,7 +1430,7 @@
 <script src="./driver-headway.js?v=8918"></script>
 <script src="./driver-journey.js?v=899"></script>
 <script src="./manager-gap-alerts.js?v=898"></script>
-<script src="./manager-live.js?v=8918"></script>
+<script src="./manager-live.js?v=8926"></script>
 <script src="./driver-viewport.js?v=8913"></script>
 <script src="./road-safety.js?v=893"></script>
 <script src="./driver-outbox.js?v=896"></script>
@@ -1645,7 +1645,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.25";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.26";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -4705,7 +4705,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.25'
+    native:hasAndroidBridge,version:'89.26'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
