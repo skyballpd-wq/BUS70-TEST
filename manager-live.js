@@ -21,14 +21,30 @@
   }
   const node=(tag,text,cls)=>{const n=root.document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const session=()=>cfg?.session()||{},allowed=()=>opened&&session().token&&['MASTER','MANAGER'].includes(session().role);
-  const routes=()=>{const c=cfg.context();return c.route==='ALL'?c.routes:[c.route];};
+  // The 75 observation lane belongs only to the live board. Never add it to the dispatch selector.
+  function liveRoutes(c){
+    return c.route==='ALL'?[...new Set([...c.routes,'75'])]:[c.route];
+  }
+  const routes=()=>liveRoutes(cfg.context());
+  function observationLink(){
+    const a=node('a','75번 경기버스정보 열기 ↗');
+    a.href='https://www.gbis.go.kr/gbis2014/schBus.action?cmd=mainSearchText&gubun=busInfo&searchText=75&routeId=210000038';
+    a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+    a.style.cssText='display:inline-block;padding:8px 0;color:#125892;font-weight:bold';
+    return a;
+  }
+  function valid75(value){
+    return value?.observationOnly===true&&value.source==='GYEONGGI_BUS_LOCATION_V2'
+      &&Array.isArray(value.stops)&&Array.isArray(value.vehicles);
+  }
   function preference(route){try{return policy.settings(preferences[route]);}catch(ignore){return policy.settings();}}
   function preferenceKey(){return 'bus70-manager-gap-settings-'+session().driverId;}
   function controls(host){
     if(host.querySelector('.manager-live-data'))return;
-    host.replaceChildren(node('h2','노선별 전체 차량 간격'));
-    host.append(node('p','상단에서 전체 노선을 선택하세요. 화면을 보는 동안 45초마다 조회합니다.','manager-live-meta'));
+    host.replaceChildren(node('h2','고강차고지 · 전체 차량 간격'));
+    host.append(node('p','고강 5·23·70·75번은 ‘전체 노선 현황’에서 함께 봅니다. 오늘 화면을 보는 동안 45초마다 조회합니다.','manager-live-meta'));
     host.append(node('p','점 하나는 정류장 하나입니다. 차량번호 옆 숫자는 앞차까지의 정류장 수입니다. 노선을 누르면 상세 위치가 열립니다.','manager-live-meta'));
+    host.append(observationLink());
     const tools=node('div',undefined,'inline-actions'),refresh=node('button','새로고침'),audio=node('button','경고 음성 켜기');refresh.type=audio.type='button';refresh.onclick=()=>poll();
     audio.onclick=()=>{voice=!voice;audio.textContent=voice?'경고 음성 끄기':'경고 음성 켜기';if(!voice&&speaking){root.speechSynthesis?.cancel();speaking=null;}if(voice)announce();};tools.append(refresh,audio);host.append(tools);
     const details=node('details'),summary=node('summary','노선별 경고 기준'),form=node('form',undefined,'manager-gap-settings');details.append(summary,form);
@@ -41,7 +57,7 @@
   }
   function compose(alert,audience,driver){
     const value=data.get(alert.route),current=alerts.get(alert.route)?.[alert.key];
-    if(!allowed()||!current?.active||!current.acknowledged||!value||!model(value,Date.now()).fresh)return;
+    if(alert.route==='75'||!allowed()||!current?.active||!current.acknowledged||!value||!model(value,Date.now()).fresh)return;
     if(audience==='DRIVER'&&!driver?.driverId)return;
     cfg.compose?.(policy.draft(current,audience,driver));
   }
@@ -119,6 +135,7 @@
     const groups=m?.legs.flatMap(l=>l.groups)||[];
     const counts=['좁음','벌어짐'].map(k=>groups.filter(g=>indicator(g,pref)===k).length);
     tile.append(node('strong',route+'번'),node('span',!m?(errors.get(route)||'조회 중'):!m.fresh?'간격 미수신':m.count+'대 · '+m.age+'초 전'));
+    if(route==='75')tile.append(node('span','경기버스정보 · 차량 전용'));
     if(m?.fresh){
       const n=groups.filter(g=>g.gap!==null).length;
       tile.append(node('b',n?(pref.closeStops||pref.minMinutes?'좁음 '+counts[0]+'곳':'좁음 기준 꺼짐')+(pref.maxMinutes?' · 벌어짐 '+counts[1]+'곳':''):'간격 비교 대기',counts.some(Boolean)?'attention':''));
@@ -138,17 +155,22 @@
     resize?.disconnect();
     controls(host);const c=cfg.context(),body=host.querySelector('.manager-live-data');body.replaceChildren();
     if(c.date!==c.today){body.append(node('p','오늘 날짜를 선택하면 전체 운행 차량 위치를 확인할 수 있습니다.'));return;}
-    const deck=node('div',undefined,'route-deck');body.append(deck);
+    const deck=node('div',undefined,'route-deck');
+    deck.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,455px),1fr))';
+    const current=routes(),fresh=current.map(r=>data.get(r)).filter(v=>v&&model(v,Date.now()).fresh);
+    const total=fresh.reduce((sum,v)=>sum+(v.vehicles||[]).length,0);
+    body.append(node('p','위치 수신 '+fresh.length+' / '+current.length+'개 노선 · '+(fresh.length?total+'대 표시':'조회 대기')+' · 미수신 노선은 합계에서 제외','manager-live-meta'),deck);
     for(const route of routes()){
       const value=data.get(route),box=node('section',undefined,'manager-live-route');box.append(node('h3',route+'번'));
       box.tabIndex=-1;
+      if(route==='75')box.append(node('p','경기버스정보 · 오전·오후 교대 노선 · 차량 위치만 조회합니다.','manager-live-meta'));
       if(!value){overview(deck,route,null,box);box.append(node('p',errors.get(route)||'차량 위치 조회 중'));body.append(box);continue;}
       const m=model(value,Date.now());overview(deck,route,m,box);box.classList.toggle('stale',!m.fresh);
       box.append(node('p',(m.fresh?'조회 차량 '+m.count+'대':'이전 위치 · 현재 간격 미확인')+' · '+(m.age===null?'조회 시각 없음':m.age+'초 전 조회')+(errors.get(route)?' · '+errors.get(route):''),'manager-live-meta'));
-      if(m.fresh)renderAlerts(box,route,true);const legs=node('div',undefined,'manager-live-legs');
+      if(m.fresh&&route!=='75')renderAlerts(box,route,true);const legs=node('div',undefined,'manager-live-legs');
       for(const leg of m.legs){const area=node('div');area.append(node('h4',leg.start+' → '+leg.end));const list=node('ol',undefined,'manager-live-track');
         for(const g of leg.groups){const row=node('li');row.append(node('strong',g.stop.name));
-          for(const v of g.buses){row.append(node('span',(String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'번호 미확인')+'호 · '+(v.sequence?v.sequence+'순차 · ':'')+(v.driverName||'기사 확인 중')));}
+          for(const v of g.buses){row.append(node('span',(String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'번호 미확인')+'호'+(route==='75'?'':' · '+(v.sequence?v.sequence+'순차 · ':'')+(v.driverName||'기사 확인 중'))));}
           let gap=!m.fresh?'이전 위치 · 간격 표시 중지':g.sameStop?'같은 정류장 · 앞뒤 순서 확인 중':g.gap===null?'앞쪽 간격 확인 대기':'앞쪽 '+g.gap+'정류장 · '+(g.minutes===null?'통과시각 관측 중':'관측 약 '+g.minutes+'분');
           row.append(node('small',gap,'manager-live-gap'+(indicator(g,preference(route))?' close':'')));list.append(row);
         }
@@ -171,9 +193,9 @@
       if((retry.get(route)||0)>Date.now())continue;
       try{const r=await cfg.api({action:'managerAccountUpsert',operation:'managerRouteLive',token:session().token,route,date:context.date});
         if(e!==epoch||!allowed()||JSON.stringify(session())!==owner||cfg.context().date!==context.date)return;
-        if(!r.ok||r.route!==route||r.date!==context.date){errors.set(route,r.message||'서버 연결 확인 필요');const old=data.get(route);if(old)data.set(route,{...old,error:'UNAVAILABLE'});}
+        if(!r.ok||r.route!==route||r.date!==context.date||route==='75'&&!valid75(r)){errors.set(route,route==='75'?'75번 연동 대기 · 경기버스정보 링크 이용':r.message||'서버 연결 확인 필요');const old=data.get(route);if(old)data.set(route,{...old,error:'UNAVAILABLE'});}
         else {if(r.available&&!r.error)data.set(route,r);else {const old=data.get(route);data.set(route,old?{...old,error:r.error||'UNAVAILABLE'}:r);}errors.set(route,r.error||!r.available?r.message||'위치 미수신':'');}
-        const value=data.get(route);alerts.set(route,value?policy.update(alerts.get(route)||{},route,model(value,Date.now()),Number(value.fetchedAt),Date.now(),preference(route)):{});
+        const value=data.get(route);if(route!=='75')alerts.set(route,value?policy.update(alerts.get(route)||{},route,model(value,Date.now()),Number(value.fetchedAt),Date.now(),preference(route)):{});
         retry.set(route,Math.max(cycleStart+45000,Number(r.retryAt)||0));
       }catch(error){if(e===epoch){alerts.delete(route);errors.set(route,'연결 지연 · 다시 확인 중');const old=data.get(route);if(old)data.set(route,{...old,error:'NETWORK'});retry.set(route,Date.now()+45000);}}
       render();
@@ -182,5 +204,5 @@
   function close(clear=false){resize?.disconnect();epoch++;opened=false;busy=false;clearInterval(timer);clearInterval(paintTimer);alerts.clear();voice=false;if(speaking){root.speechSynthesis?.cancel();speaking=null;}if(clear){data.clear();errors.clear();retry.clear();root.document.getElementById('managerLivePanel')?.replaceChildren();}}
   function open(){close(true);preferences={};try{preferences=JSON.parse(root.localStorage.getItem(preferenceKey())||'{}');}catch(ignore){}opened=true;render();poll();timer=setInterval(poll,45000);paintTimer=setInterval(render,5000);}
   function init(config){cfg=config;root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden){alerts.clear();if(speaking){root.speechSynthesis?.cancel();speaking=null;}}else{render();poll();}});}
-  return {model,init,open,close,poll};
+  return {model,init,open,close,poll,liveRoutes,valid75};
 });
