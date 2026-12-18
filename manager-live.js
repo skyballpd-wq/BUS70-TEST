@@ -59,7 +59,7 @@
       const label=node('label',title),select=node('select');label.htmlFor=select.id=id;
       for(const [key,text] of items){const o=node('option',text);o.value=key;select.append(o);}
       select.value=value;select.style.cssText='width:100%;min-height:44px;box-sizing:border-box';
-      select.onchange=()=>{if(signedIn()&&scope){change(select.value);resetView();loadFilters();render();poll();}};
+      select.onchange=()=>{if(signedIn()&&scope){change(select.value);resetView();loadFilters();render();restartPolling();}};
       filters.append(label,select);
     };
     if(scope.role==='MASTER')add('managerLiveOffice','영업소',
@@ -240,7 +240,7 @@
   }
   async function poll(){
     if(!signedIn()||root.document.hidden||busy)return;
-    const context=cfg.context(),e=epoch;busy=true;
+    const context=cfg.context(),cycleStart=Date.now(),e=epoch;busy=true;
     const current=()=>e===epoch&&signedIn()&&cfg.context().date===context.date;
     const request=extra=>cfg.api({action:'managerAccountUpsert',operation:'managerRouteLive',token:session().token,date:context.date,...extra});
     try{
@@ -254,7 +254,7 @@
         choice='ALL';loadFilters();render();
       }
       if(context.date!==context.today)return;
-      const selected=routes(),cycleStart=Date.now();
+      const selected=routes();
       const worker=async()=>{
         while(selected.length&&current()&&!root.document.hidden){
           const route=selected.shift();
@@ -272,7 +272,7 @@
             errors.set(route,r.error||!r.available?r.message||'위치 미수신':'');
             const value=data.get(route);
             if(!observation(route))alerts.set(route,policy.update(alerts.get(route)||{},route,model(value,Date.now()),Number(value.fetchedAt),Date.now(),preference(route)));
-            retry.set(route,Math.max(cycleStart+43000,Number(r.retryAt)||0));
+            retry.set(route,Math.max(cycleStart+45000,Number(r.retryAt)||0));
           }catch(error){
             if(!current())return;
             alerts.delete(route);errors.set(route,'연결 지연 · 다시 확인 중');
@@ -306,7 +306,11 @@
     else panel().before(filters);
     filters.append(node('p','관리 노선 조회 중'));
     panel().append(node('p','영업소별 관제 권한을 확인하고 있습니다.'));
-    timer=setInterval(poll,45000);paintTimer=setInterval(render,5000);
+    paintTimer=setInterval(render,5000);
+    return restartPolling();
+  }
+  function restartPolling(){
+    clearInterval(timer);timer=setInterval(poll,45000);
     return poll();
   }
   function init(config){cfg=config;root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden){alerts.clear();if(speaking){root.speechSynthesis?.cancel();speaking=null;}}else{render();poll();}});}
