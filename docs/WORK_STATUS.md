@@ -1,3 +1,9 @@
+## 2026-12-18 · Office filters for live vehicle spacing · web 89.26
+
+- Live monitoring has its own route selector. It uses the signed-in account's server response and never extends the shared dispatch selector. Managers see their office. Master can filter by office or review all routes, including unassigned ones.
+- The new live bundle has a distinct URL. The worker also serves it to previously installed pages. Close and reopen old pages to load the new controls.
+- Use synthetic data in browser tests. Verify the deployed selection on an existing manager session and a master session separately. Android packaging and dispatch records are outside this web change.
+
 ## 2026-12-16 · Device and role choices at verified sign-in · web 89.25
 
 - The public BUS70 help page (https://sosin-bus70.modest-calf-5388.chatgpt.site/) hosts five one-minute illustrated walkthroughs and the PDF. It has no APK or personnel data. The main domain requires its own DNS and TLS verification.
