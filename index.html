@@ -375,6 +375,14 @@
     .manager-status .error { background:#fef2f2; color:#b91c1c; }
     .manager-status > div { padding:12px; border-radius:9px; margin-top:12px; }
     .manager-output { margin-top:14px; }
+    #managerOutput [hidden] { display:none!important; }
+    #dispatchBotBox { margin:14px 0; padding:14px; border:1px solid #accfc2; background:#eff9f4; border-radius:13px; color:#133e35; }
+    #dispatchBotBox label { display:flex;align-items:center;gap:10px;margin:12px 0 0;cursor:pointer;color:#123d32; }
+    #dispatchBotBox input { width:22px;height:22px;flex:none;margin:0;accent-color:#006959; }
+    #dispatchBotState,#dispatchFeedback,.share-help { font-size:15px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;margin:9px 0 0; }
+    #dispatchFeedback,.share-help { color:#354d61; }
+    .share-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:8px;}
+    .share-actions button {width:100%;padding:10px 5px;font-size:15px;}
     .manager-output img { width:100%; border-radius:10px; border:1px solid #cbd5e1; }
     .manager-confirm { padding:7px 4px; border-radius:7px; text-align:center; font-size:12px; font-weight:700; background:#fef3c7; color:#92400e; }
     .manager-confirm.done { background:#dcfce7; color:#166534; }
@@ -1242,8 +1250,21 @@
       </details>
       <div id="managerOutput" class="manager-output" hidden>
         <img id="managerResultImage" alt="생성된 날짜별 배차 현황">
-        <button id="managerShare" type="button">휴대폰 공유 · 카카오톡 선택</button>
-        <button id="managerDownload" class="secondary" type="button">이미지 다운로드</button>
+        <div id="dispatchBotBox" hidden>
+          <strong>노선별 카카오톡 자동 전송 · 선택</strong>
+          <button id="dispatchInspect" class="secondary" type="button">단톡방 확인</button>
+          <p id="dispatchBotState" role="status"></p>
+          <label hidden><input id="dispatchOptIn" type="checkbox" autocomplete="off" disabled><span id="dispatchTarget"></span></label>
+          <button id="dispatchSend" type="button" hidden disabled>단톡방에 이미지 보내기</button>
+        </div>
+        <strong>직접 공유</strong>
+        <p class="share-help">PC에서는 이미지를 복사하고, 카카오톡에서 해당 노선 단톡방을 열어 붙여넣은 뒤 전송하세요. 공유창이나 이미지 저장만으로는 발송되지 않습니다.</p>
+        <div class="share-actions">
+          <button id="managerCopy" class="secondary" type="button" disabled>PC 이미지 복사</button>
+          <button id="managerShare" type="button">공유창 열기</button>
+          <button id="managerDownload" class="secondary" type="button">PNG 저장</button>
+        </div>
+        <p id="dispatchFeedback" role="status"></p>
       </div>
     </section>
 
@@ -1407,7 +1428,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.26
+    소신여객 통합 운행관리 TEST · v89.27
   </footer>
 
 </div>
@@ -1415,6 +1436,7 @@
 
   <script src="./manager-ocr.js?v=11"></script>
   <script src="./manager-print.js?v=8923"></script>
+  <script src="./manager-dispatch-share.js?v=8927"></script>
   <script src="./manager-time-photo.js?v=8924"></script>
   <script src="./manager-photo-panel.js?v=8924"></script>
 <script src="./login-korean.js"></script>
@@ -1583,6 +1605,7 @@
   let boardCandidateId = "";
   let boardImageUrl = "";
   let currentIsManager = false;
+  let managerShareVerified = false;
   let currentRole = "";
   let currentRoute = "";
   let managerData = null;
@@ -1645,7 +1668,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.26";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.27";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1721,6 +1744,8 @@
     const isStaff = Boolean(currentRole);
     document.body.classList.toggle("driver-mode",!isStaff);
     currentIsManager = currentRole === "MASTER" || currentRole === "MANAGER";
+    managerShareVerified=Boolean(verified && currentIsManager && authToken);
+    clearDispatchShare();
     if(currentIsManager){document.getElementById("managerRoute").value="ALL";applyRouteBrand("ALL",currentRole);}else applyRouteBrand(currentRoute,currentRole);
     document.getElementById("driverCard").classList.toggle("show", !isStaff);
     document.getElementById("sessionBar").hidden = false;
@@ -1841,6 +1866,8 @@
   }
 
   function clearLocalAuth() {
+    managerShareVerified=false;
+    clearDispatchShare();
     globalThis.BusPhotoPanel?.reset(true);
     resetDispatchPrint(true);
     installGuide.reset();
@@ -1917,6 +1944,7 @@
     document.getElementById("staffAccountPanel").hidden = true;
     currentRole = "";
     currentIsManager = false;
+    managerShareVerified=false;clearDispatchShare();
     applyRouteBrand("","");
     document.getElementById("scheduleResult").replaceChildren();
     resetConfirmation();
@@ -4521,6 +4549,26 @@
     finally{button.disabled=false;button.textContent="상황판 기사·차량 대조";}
   }
 
+  function clearDispatchShare() {
+    dispatchSharing?.reset();
+    managerImageBlob=null;managerImageContext=null;managerImageRequest="";
+    const img=document.getElementById("managerResultImage");
+    if(img.src.startsWith("blob:"))URL.revokeObjectURL(img.src);
+    img.removeAttribute("src");document.getElementById("managerOutput").hidden=true;
+  }
+  const dispatchSharing=globalThis.Bus70DispatchShare?.({
+    el:id=>document.getElementById(id),api:apiPost,
+    copy:blob=>navigator.clipboard.write([new ClipboardItem({"image/png":blob})]),
+    read:()=>({
+      token:authToken,verified:managerShareVerified,role:currentRole,data:managerData,
+      assignments:managerAssignments(),route:document.getElementById("managerRoute").value,
+      date:document.getElementById("managerDate").value,shift:document.getElementById("managerShift").value,
+      blob:managerImageBlob,valid:!!managerImageBlob && validManagerImage()
+    })
+  });
+  for(const field of ["managerRoute","managerDate","managerShift","managerRows","managerCrossRoute"]){
+    document.getElementById(field)?.addEventListener("change",clearDispatchShare);
+  }
   function managerImageDateLabel(value) {
     const date=String(value||""),parsed=new Date(date+"T00:00:00Z");
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)return "날짜 확인 필요";
@@ -4557,10 +4605,13 @@
 
   async function generateManagerImage() {
     if (!managerData) return managerNotice("먼저 기사·차량을 불러오세요.", true);
+    if(typeof managerShareVerified!=="undefined" && !managerShareVerified)return managerNotice("소장 또는 마스터 계정 확인 후 다시 시도하세요.",true);
+    if(typeof dispatchSharing!=="undefined")clearDispatchShare();
     const assignments=managerAssignments().sort((a,b)=>a.sequence-b.sequence), drivers=Object.fromEntries((managerData.drivers||[]).map(v=>[v.id,v])), vehicles=Object.fromEntries((managerData.vehicles||[]).map(v=>[v.id,v]));
     if(!assignments.length)return managerNotice("이미지로 만들 운행 순차가 없습니다.",true);
     if(assignments.length>80)return managerNotice("이미지 한 장에는 80개 순차까지 표시할 수 있습니다. 노선별로 생성하세요.",true);
     const imageContext={data:managerData,signature:managerImageSignature()};
+    const shareSession=typeof authToken==="string"?authToken:"";
     const incomplete=assignments.filter(a=>!drivers[a.driverId]?.name||!(vehicles[a.vehicleId]?.last3||vehicles[a.vehicleId]?.no)||!(managerData.departures||{})[a.sequence]?.time||!(managerData.departures||{})[a.sequence]?.place).length;
     // One vertical nameplate per sequence; a full ordinary route stays on one row.
     // Large exceptional rosters wrap at 40 columns without shrinking the lettering.
@@ -4600,8 +4651,10 @@
     managerImageText(ctx,"차량번호 뒤 3자리",{x:40,y:canvas.height-48,w:headingWidth,h:30},20,18,"#c7d9d2");
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
     if(imageContext.data!==managerData||imageContext.signature!==managerImageSignature())return;
+    if(typeof managerShareVerified!=="undefined" && (!managerShareVerified||shareSession!==authToken))return;
     if(!blob)return managerNotice("이미지를 생성하지 못했습니다. 다시 시도하세요.",true);
     managerImageBlob=blob;managerImageContext=imageContext;
+    if(typeof dispatchSharing!=="undefined")dispatchSharing?.show();
     const image=document.getElementById("managerResultImage");if(image.src.startsWith("blob:"))URL.revokeObjectURL(image.src);image.src=URL.createObjectURL(managerImageBlob);document.getElementById("managerOutput").hidden=false;
     managerNotice("배차 현황 이미지를 생성했습니다."+(incomplete?" 확인 필요 "+incomplete+"개 순차는 이미지에 표시했습니다.":"")+" 원본과 최종 확인한 뒤 공유하세요.",Boolean(incomplete));
   }
@@ -4636,8 +4689,11 @@
     if(window.Bus70Android){await nativeManagerImage("share",name);return;}
     const file=new File([managerImageBlob],name,{type:"image/png"});
     if (navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))) {
-      try { await navigator.share({files:[file],title,text:title}); return; }
-      catch (error) { if (error.name === "AbortError") return; console.error(error); }
+      const context=managerImageContext;
+      try { await navigator.share({files:[file],title,text:title});
+        if(context===managerImageContext)managerNotice("공유창 사용이 끝났습니다. 실제 전송 여부는 "+route+"번 단톡방에서 확인하세요.");
+        return; }
+      catch (error) { if (context!==managerImageContext)return; if (error.name === "AbortError") return managerNotice("공유창을 닫았습니다. 발송 결과는 확인되지 않았습니다."); }
     }
     managerNotice("이 브라우저는 파일 공유를 지원하지 않습니다. 아래 이미지 다운로드를 누른 뒤 카카오톡 단톡방에 첨부하세요.",true);
   }
@@ -4705,7 +4761,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.26'
+    native:hasAndroidBridge,version:'89.27'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
