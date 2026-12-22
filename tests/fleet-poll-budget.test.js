@@ -9,3 +9,7 @@ c.liveLocationRequestInFlight={};c.pollDriverLiveFleetIfNeeded();assert.equal(ca
 c.liveLocationRequestInFlight=false;c.liveFleet.error='offline';c.pollDriverLiveFleetIfNeeded();assert.equal(calls,2,'failed upload resumes retrieval');
 c.liveFleet.error='';c.liveFleet.updatedAt=now;scope='B';c.pollDriverLiveFleetIfNeeded();assert.equal(calls,3,'old assignment freshness cannot suppress new assignment read');
 console.log('Fleet polling budget: fresh/save-in-flight deduplication; stale, failure and assignment recovery passed.');
+scope='A';now=46000;c.liveFleet={startedAt:31000,updatedAt:38000,requestScope:'A',crossCheck:{available:true}};
+c.pollDriverLiveFleetIfNeeded();assert.equal(calls,4,'seven seconds of latency should not skip the next poll');
+c.liveLocationRequestInFlight={startedAt:32000};c.pollDriverLiveFleetIfNeeded();assert.equal(calls,4);
+now=47000;c.pollDriverLiveFleetIfNeeded();assert.equal(calls,5,'one bounded read can recover a slow upload');

@@ -27,9 +27,10 @@
   }
   function telemetry(position,now){
     const c=position?.coords||{},age=position?Math.max(0,Math.floor((now-position.timestamp)/1000)):null;
-    const fresh=age!==null&&age<=6&&Number(c.accuracy)<=60;
+    const measured=c.accuracy!=null&&c.accuracy!==''&&Number.isFinite(Number(c.accuracy))&&Number(c.accuracy)>=0;
+    const fresh=age!==null&&age<=6&&position.timestamp<=now+5000&&measured&&Number(c.accuracy)<=60;
     const reliableSpeed=fresh&&c.speed!==null&&c.speed!==undefined&&Number.isFinite(Number(c.speed))&&c.speed>=0&&c.speed<=55&&(c.speedAccuracy==null||c.speedAccuracy<=2.5);
-    return {age,fresh,speed:reliableSpeed?Math.round(Number(c.speed)*3.6)+" km/h":"— km/h",label:age===null?"GPS 수신 대기":age<=6?"GPS "+age+"초 전 · ±"+Math.round(c.accuracy)+"m":"GPS "+age+"초 미수신"};
+    return {age,fresh,speed:reliableSpeed?Math.round(Number(c.speed)*3.6)+" km/h":"— km/h",label:age===null||!Number.isFinite(age)||position.timestamp>now+5000?"GPS 수신 대기":!measured?"GPS 정확도 확인 중":age<=6?"GPS "+age+"초 전 · ±"+Math.round(c.accuracy)+"m":"GPS "+age+"초 미수신"};
   }
   function controlLabel(purpose=''){
     if(/통과|회차 예정시각/.test(purpose))return '통과 기준';
@@ -104,7 +105,11 @@
     for(const p of unique){const publicFix=publicPeers.find(q=>q.vehicle===p.vehicle&&q.fresh);p.positionDisagreement=Boolean(!p.reference&&p.fresh&&publicFix&&Math.abs(p.index-publicFix.index)>2);}
     for(const side of ['front','rear']){
       const leg=i=>stops[i].direction||(path.pivotIndex>=0?(i<=path.pivotIndex?'out':'return'):'unknown');
-      const peers=unique.filter(p=>leg(p.index)===leg(index)&&(side==='front'?p.index>index:p.index<index)).sort((a,b)=>Math.abs(a.index-index)-Math.abs(b.index-index)||a.age-b.age||String(a.vehicle).localeCompare(String(b.vehicle))).slice(0,2);
+      const ranked=unique.filter(p=>leg(p.index)===leg(index)&&(side==='front'?p.index>index:p.index<index))
+        .sort((a,b)=>a.stopGap-b.stopGap||a.age-b.age||String(a.vehicle).localeCompare(String(b.vehicle)));
+      const fresh=ranked.filter(p=>p.fresh);
+      const peers=(fresh.length?fresh:ranked).slice(0,2);
+      for(const p of peers)if(p.fresh&&ranked.some(q=>!q.fresh&&q.stopGap<=p.stopGap))p.uncertainOrder=true;
       peers.forEach((p,i)=>{
         const matches=(fleet.roster||[]).filter(r=>r.vehicleId===p.vehicle),identity=matches.length===1?matches[0]:{};
         const refs=publicPeers.filter(r=>r.vehicle===p.vehicle&&r.fresh),crowd=refs[0];
@@ -114,7 +119,7 @@
           unique.some(r=>r.vehicle!==p.vehicle&&r.fresh&&(r.index===p.index||r.index===index));
         const reading=p.passengerCount!=null||p.passengerTotals?p:crowd;
         // Carry eligibility, never a name, into the ring and position history.
-        const driverBound=matches.length===1&&p.fresh&&!p.positionDisagreement&&!passengerAmbiguous&&
+        const driverBound=!p.uncertainOrder&&matches.length===1&&p.fresh&&!p.positionDisagreement&&!passengerAmbiguous&&
           identity.peerNameVerified===true&&identity.peerSide===side&&identity.peerRank===i+1&&
           Number.isInteger(identity.peerStopOrder)&&identity.peerStopOrder===Number(p.order)&&
           Number.isSafeInteger(identity.peerNameUntil)&&now<identity.peerNameUntil&&identity.peerNameUntil-now<=60000&&
@@ -130,8 +135,61 @@
     }
     return result;
   }
+  // Display only. A provider stop must never enter navigation, geofences,
+  // warnings, passenger counts, or recorded times as a phone observation.
+  function displayReference(path,fleet,nav,scope,now){
+    const ref=fleet?.crossCheck,stops=path?.stops||[],at=Number(ref?.fetchedAt);
+    if(!scope.running||!scope.ready||scope.paused||nav.waiting||!nav.retained||!Number.isInteger(nav.matchedIndex)||!stops[nav.matchedIndex]||!(nav.timestamp>0)||
+       fleet.error||fleet.managerView||fleet.route!==scope.route||fleet.date!==scope.date||
+       !ref?.available||ref.error||ref.status==='DIFFERENT'||ref.source!=='GYEONGGI_BUS_LOCATION_V2'||
+       ref.vehicleId!==scope.vehicleId||ref.dispatchId!==scope.dispatchId||ref.date!==scope.date||
+       (ref.route!=null&&String(ref.route)!==scope.route)||!Number.isFinite(at)||at>now||now-at>60000||
+       at<=Number(nav.timestamp||0)||!Array.isArray(ref.fleet))return null;
+    const mine=ref.fleet.filter(p=>p.own||p.vehicleId===scope.vehicleId);
+    const row=mine[0];
+    if(mine.length!==1||row.own!==true||row.vehicleId!==scope.vehicleId||row.source!==ref.source||
+       row.positionBasis!=='PROVIDER_STOP_REFERENCE'||row.date!==scope.date||String(row.route)!==scope.route||
+       ![0,1,2].includes(row.stateCd)||Number(row.fetchedAt)!==at||Number(row.matchedStopOrder)!==Number(ref.stationSeq))return null;
+    const i=stops.findIndex(s=>Number(s.order)===Number(ref.stationSeq)),stop=stops[i];
+    if(i<=0||i>=stops.length-1||stops.some((s,j)=>i!==j&&Number(s.order)===Number(ref.stationSeq)))return null;
+    const id=String(stop.externalStopId||stop.stationId||stop.id||'');
+    if(!ref.stationId||id!==String(ref.stationId)&&!id.endsWith('-'+ref.stationId))return null;
+    const last=nav.retained?nav.matchedIndex:null,pivot=path.pivotIndex>=0?path.pivotIndex:path.turnIndex;
+    const leg=j=>stops[j]?.direction||(pivot>=0?(j<=pivot?'out':'back'):'');
+    if((scope.turned&&path.turnIndex>=0&&i<path.turnIndex)||i===pivot||!leg(i)||
+       (Number.isInteger(last)&&(leg(last)!==leg(i)||i<last||i-last>Math.max(3,Math.ceil((at-nav.timestamp)/12000)))))return null;
+    return {index:i,at,name:stop.name,percent:Math.min(99.9,Math.round(i*1000/(stops.length-1))/10)};
+  }
+
+  function reception(path,fleet,nav,scope,now,history){
+    const ref=displayReference(path,fleet,nav,scope,now);
+    const key=JSON.stringify([scope.route,scope.date,scope.dispatchId,scope.vehicleId,scope.sequence,scope.trip,scope.turned,!!nav.returnConfirmed]);
+    const save=scope.running&&scope.ready&&!scope.paused;
+    const prior=save&&history?.key===key?history.rows:[];
+    const anchor=ref?{configured:true,matchedIndex:ref.index}:nav;
+    const peers=ringPeers(path,ref?{...fleet,positions:[],roster:[]}:fleet,anchor,scope,now);
+    // Only compare stops within a single provider snapshot. No inferred times.
+    let shown=ref?peers.filter(p=>p.fresh&&p.observedAt===ref.at).map(p=>({...p,referenceOnly:true,
+      fresh:false,driverBound:false,passengerAmbiguous:true,crowded:null,passengerCount:null,passengerTotals:null})):peers;
+    const snapshot=p=>({vehicle:p.vehicle,vehicleNo:p.vehicleNo,side:p.side,rank:p.rank,index:p.index,
+      order:p.order,stopName:p.stopName,observedAt:p.observedAt,reference:p.reference,fresh:false,historical:true});
+    // Keep the side and stop as originally seen. Never re-rank an old snapshot
+    // around a moving bus, and never prolong its lifetime on redraws or retries.
+    if(!ref&&save&&(nav.retained||nav.configured&&(fleet.error||fleet.crossCheck?.error||!fleet.crossCheck))){
+      const visible=shown.filter(p=>p.fresh);
+      const missing=prior.filter(p=>now>=p.observedAt&&now-p.observedAt<=180000&&
+        path?.stops[p.index]?.order===p.order&&!visible.some(v=>v.side===p.side||v.vehicle===p.vehicle));
+      shown=visible.concat(missing.map(p=>({...p,age:Math.floor((now-p.observedAt)/1000)})));
+    }
+    return {ref,peers:shown,history:save?{key,rows:shown.filter(p=>!p.positionDisagreement).map(snapshot)}:null};
+  }
+  function ageLabel(at,now){
+    if(!Number.isFinite(at)||at<=0||at>now)return '시각 미확인';
+    const seconds=Math.floor((now-at)/1000);
+    return seconds<60?seconds+'초 전':Math.floor(seconds/60)+'분 '+seconds%60+'초 전';
+  }
   function ringPeerLabel(peers){
-    return peers.map(p=>(p.side==='front'?'앞':'뒤')+p.rank+' · '+p.stopGap+'정류장').join(', ');
+    return peers.map(p=>(p.side==='front'?'앞':'뒤')+p.rank+' · '+(p.referenceOnly?'참고 '+p.stopName:p.fresh===false?'이전 '+p.stopName:p.stopGap+'정류장')).join(', ');
   }
   function drawRing(host,total,passed,progress,held=false,motion,peers=[],plan={}){
     const fraction=Number.isFinite(progress)?Math.max(0,Math.min(100,progress))/100:(total?passed/total:0),doc=host.ownerDocument;
@@ -145,20 +203,21 @@
       segments.forEach(s=>{const a=point(s.start),b=point(s.end);const arc=svgNode(doc,'path',{class:'route-tick',d:`M ${a[0]} ${a[1]} A 49 49 0 ${s.end-s.start>180?1:0} 1 ${b[0]} ${b[1]}`,fill:'none',stroke:'#dce4ed','stroke-width':7});svg.append(arc);const fill=arc.cloneNode();fill.setAttribute('class','route-fill');fill.setAttribute('pathLength','1');fill.style.transition='stroke-dasharray 1s linear';svg.append(fill);});
       const arrow=svgNode(doc,'g',{class:'route-arrow'}),w=Math.max(2,Math.min(6,span/360*2*Math.PI*49/Math.max(1,total)*.85));arrow.append(svgNode(doc,'path',{d:`M ${109-w/2} 58 L ${109+w/2} 58 L 109 62 Z`}));arrow.style.transformOrigin='60px 60px';arrow.style.transition='transform 1s linear';svg.append(arrow);host.prepend(svg);
     }
-    svg.querySelectorAll('.route-fill').forEach((node,i)=>{node.setAttribute('stroke',held?'#7b8b9e':'#0d9488');node.setAttribute('stroke-dasharray',Math.max(0,Math.min(1,fraction*total-i))+' 1');});
-    const arrow=svg.querySelector('.route-arrow');arrow.style.transform=`rotate(${ringAngle(fraction,plan)}deg)`;arrow.style.display=total&&(passed>0||fraction>0)?'':'none';arrow.setAttribute('fill',motion?.color||(held?'#7b8b9e':'#075e56'));host.dataset.movement=motion?.key||'unknown';
+    svg.querySelectorAll('.route-fill').forEach((node,i)=>{node.setAttribute('stroke',held==='provider'?'#1765ad':held?'#b66a09':'#0d9488');node.setAttribute('stroke-dasharray',Math.max(0,Math.min(1,fraction*total-i))+' 1');});
+    const arrow=svg.querySelector('.route-arrow');arrow.style.transform=`rotate(${ringAngle(fraction,plan)}deg)`;arrow.style.display=total&&(passed>0||fraction>0)?'':'none';arrow.setAttribute('fill',held==='provider'?'#174a90':held?'#824000':motion?.color||'#075e56');host.dataset.movement=motion?.key||'unknown';
     svg.querySelector('.route-peers')?.remove();
     const markers=svgNode(doc,'g',{class:'route-peers'});
     const ticks=svg.querySelectorAll('.route-tick');
     peers.filter(p=>Number.isInteger(p.index)&&ticks[p.index]).forEach(p=>{
       const coincident=peers.filter(q=>q.index===p.index),slot=coincident.indexOf(p),count=coincident.length;
-      const marker=ticks[p.index].cloneNode();marker.setAttribute('class','route-peer '+p.side+(p.fresh===false?' stale':''));marker.setAttribute('stroke',p.fresh===false?'#8494a6':p.side==='front'?'#2563eb':'#c25916');if(p.fresh===false)marker.setAttribute('stroke-dasharray','1 1');
+      const marker=ticks[p.index].cloneNode();marker.setAttribute('class','route-peer '+p.side+(p.fresh===false?' stale':''));marker.setAttribute('stroke',p.side==='front'?'#2563eb':'#c25916');
+      if(p.fresh===false){marker.setAttribute('stroke-dasharray',p.referenceOnly?'2 1':'1 1');}
       // Two vehicles at one stop occupy two radial stripes of that same tick.
       if(count>1){const scale=(49-3.5+7*(slot+.5)/count)/49;marker.setAttribute('transform',`translate(60 60) scale(${scale}) translate(-60 -60)`);marker.setAttribute('stroke-width',String(6/count/scale));}
-      const title=svgNode(doc,'title');title.textContent=(p.fresh===false?'마지막 확인 '+p.age+'초 전 · ':'')+(p.vehicleNo||'')+' · '+(p.side==='front'?'앞차':'뒷차')+' '+p.rank+' · '+p.stopGap+'정류장 · '+p.stopName+(p.reference?' · 경기버스정보 조회 기준, 관측시각 미제공':' · 앱 GPS');marker.append(title);markers.append(marker);
+      const title=svgNode(doc,'title');title.textContent=(p.referenceOnly?'경기정보 참고 · ':p.fresh===false?'마지막 확인 '+p.age+'초 전 · ':'')+(p.vehicleNo||'')+' · '+(p.side==='front'?'앞차':'뒷차')+' '+p.rank+' · '+(p.fresh===false?'':p.stopGap+'정류장 · ')+p.stopName+(p.reference?' · 경기버스정보 조회 기준, 관측시각 미제공':' · 앱 GPS');marker.append(title);markers.append(marker);
     });
     const ownIndex=Math.min(ticks.length-1,Math.floor(Number(passed)||0)-1);
-    if(ownIndex>=0){const ownTick=ticks[ownIndex].cloneNode();ownTick.setAttribute('class','route-own');ownTick.setAttribute('stroke',held?'#7b8b9e':'#7c3aed');markers.append(ownTick);}
+    if(ownIndex>=0){const ownTick=ticks[ownIndex].cloneNode();ownTick.setAttribute('class','route-own');ownTick.setAttribute('stroke',held==='provider'?'#193582':held?'#814000':'#7c3aed');markers.append(ownTick);}
     svg.append(markers);svg.append(arrow);
 
   }
@@ -298,5 +357,5 @@
     }
     return {label:comparison.label.replace(/ 지연$/, ' 늦음'),state:comparison.state,title:comparison.label};
   }
-  return {controlLabel,peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
+  return {reception,ageLabel,controlLabel,peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
 });
