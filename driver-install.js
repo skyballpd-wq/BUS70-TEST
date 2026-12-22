@@ -70,7 +70,7 @@
     const menu = byId('Menu'), pwa = byId('Pwa'), tour = byId('Tour');
     const external = byId('External'), close = byId('Close');
     let role = '', canGet = false, inApp = false, appVersion = 0, latest = null;
-    let lookup = 0, pending = false, offered = false, dismissed = false;
+    let viewed = 0, lookup = 0, pending = false, offered = false, dismissed = false;
     const latestKey = () => key()+'.release';
     const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
     function forgetLink(){
@@ -87,7 +87,7 @@
       if (!owner || inApp) return;
       try {
         localStorage.setItem(key(),choice);
-        if (canGet && latest) localStorage.setItem(latestKey(),String(latest.versionCode));
+        if (canGet && viewed) localStorage.setItem(latestKey(),String(viewed));
       } catch (_) {}
     }
     let generation = 0, url = '', owner = '', os = '';
@@ -107,7 +107,7 @@
     function reset() {
       ++lookup;
       owner = os = '';
-      latest = null; appVersion = 0; inApp = pending = dismissed = offered = false;
+      latest = null; viewed = appVersion = 0; inApp = pending = dismissed = offered = false;
       menu.textContent = '설치 안내'; close.textContent = '웹으로 계속';
       if (dialog.open) dialog.close();
       release();
@@ -122,7 +122,7 @@
         dialog.close();
         release();
       }
-      dialog.classList.remove('release-ready');
+      dialog.classList.toggle('release-ready',false);
       const ios = os === 'iOS';
       const home = ios && !!standalone();
       const href = ios && !role && storeLink(reviewedStoreLink);
@@ -159,6 +159,7 @@
         get.textContent=pending?'확인 중…':'다시 확인';
         return;
       }
+      viewed=latest.versionCode;
       const target='v'+latest.versionCode;
       if (inApp) {
         get.hidden=true;
@@ -313,7 +314,7 @@
         return;
       }
       menu.hidden = false; open.hidden = !!role;
-      if (canGet) { checkRelease(); return; }
+      if (canGet) return checkRelease();
       if (read(key())) return;
       show();
     }
