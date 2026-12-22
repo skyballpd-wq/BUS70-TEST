@@ -30,3 +30,8 @@
  .driver-live-primary .driver-scroll-hint{display:none}
  .driver-live-primary{gap:1px}
 }
+/* Reserve space for Korean glyphs that extend outside the line box. */
+#driverRingPoints .turn-point-label{padding-bottom:5px;line-height:1.4}
+@media(max-width:350px) and (max-height:600px){
+ .driver-mode .driver-live-primary .ring-peer-label{padding-top:9px}
+}

@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('assert'),{chromium,webkit}=require('playw
 const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style>([\s\S]*?)<\/style>/)[1];
 function section(name,next){return html.slice(html.indexOf('  function '+name+'('),html.indexOf('  function '+next+'('));}
 const fixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body class="driver-mode"><div class="app"><main class="content" id="test-root"></main></div><input id="workDate" type="hidden" value="2099-01-10">
-<script>${fs.readFileSync('road-safety.js','utf8')}</script><script>${fs.readFileSync('driver-recording.js','utf8')}</script><script>${fs.readFileSync('driver-cockpit.js','utf8')}</script><script>${fs.readFileSync('driver-automation.js','utf8')}</script><script>
+<script>${fs.readFileSync('driver-times.js','utf8')}</script><script>${fs.readFileSync('road-safety.js','utf8')}</script><script>${fs.readFileSync('driver-recording.js','utf8')}</script><script>${fs.readFileSync('driver-cockpit.js','utf8')}</script><script>${fs.readFileSync('driver-automation.js','utf8')}</script><script>
 const localStorage={getItem:()=>null};
 const currentDriverId='SYNTHETIC';
 const todayLocal=()=> '2099-01-10';

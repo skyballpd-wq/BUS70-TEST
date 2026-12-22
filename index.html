@@ -3314,7 +3314,7 @@
   }
 
   function updateDriverTurnPoint(context,navigation,live){
-    const host=document.getElementById('driverTripTimes');if(!host||!context)return;
+    const host=document.getElementById('driverTripTimes');if(!host||!context||typeof Bus70Headway==='undefined')return;
     const path=navigation.path||Bus70Automation.course(context.trip,lastSchedule.routeProfile?.stops||[]);
     const model=Bus70Cockpit.turnPoint(context.trip,context.log,path,live?navigation:{},headwayState,Date.now(),Bus70Headway.pace(headwayState));
     if(!model)return;
