@@ -1,15 +1,10 @@
-/* :active ends on drag/cancel. The second outline only follows a real click. */
+/* Avoid a second mobile tap highlight while retaining keyboard focus styles. */
+:is(button,input[type=button],input[type=submit],[role=button],a[href],summary){
+  -webkit-tap-highlight-color:transparent;
+}
 :is(button,input[type=button],input[type=submit],[role=button],a[href],summary):not(:disabled,[aria-disabled=true]):active{
   filter:brightness(.78);outline:3px solid #ffbb34;outline-offset:-3px;
 }
 :is(button,input[type=button],input[type=submit],[role=button]):is(:disabled,[aria-disabled=true]){
   opacity:.58;cursor:not-allowed;box-shadow:none;
 }
-.bus70-tap-flash{
-  display:block;position:fixed;z-index:2147483647;box-sizing:border-box;pointer-events:none;
-  margin:0;padding:0;box-shadow:inset 0 0 0 3px #ffc13f,inset 0 0 0 5px #043c5c;
-  background:rgba(255,202,68,.20);animation:bus70-tap .5s ease-out forwards;
-}
-@keyframes bus70-tap{0%,60%{opacity:1}100%{opacity:0}}
-@media(prefers-reduced-motion:reduce){.bus70-tap-flash{animation:none}}
-@media(forced-colors:active){.bus70-tap-flash{outline:4px solid Highlight;outline-offset:-4px}}

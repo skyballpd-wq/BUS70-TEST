@@ -56,13 +56,26 @@
       retry.before(ios);
     }
   }
-  function init({native, download}) {
+  function validRelease(data) {
+    return data?.ok === true && Number.isSafeInteger(data.versionCode) && data.versionCode >= 102 &&
+      data.versionCode <= 2100000000 && data.filename === 'BUS70-v'+data.versionCode+'.apk' &&
+      Number.isSafeInteger(data.size) && data.size > 0 && data.size <= 16777216 &&
+      typeof data.sha256 === 'string' && /^[0-9a-f]{64}$/.test(data.sha256);
+  }
+  function init({native, android=()=>false, info, download}) {
     installApplePanel(native);
     const byId = id => document.getElementById('driverInstall' + id);
     const dialog = byId('Dialog'), open = byId('Open'), get = byId('Get');
     const retry = byId('Retry'), status = byId('Status');
     const menu = byId('Menu'), pwa = byId('Pwa'), tour = byId('Tour');
-    let role = '', canGet = false;
+    const external = byId('External'), close = byId('Close');
+    let role = '', canGet = false, inApp = false, appVersion = 0, latest = null;
+    let viewed = 0, lookup = 0, pending = false, offered = false, dismissed = false;
+    const latestKey = () => key()+'.release';
+    const read = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    function forgetLink(){
+      if (external) { external.hidden = true; external.removeAttribute('href'); }
+    }
     const iosLink = byId('Ios');
     if (status && status.style) status.style.whiteSpace='pre-line';
     function releaseStoreLink() {
@@ -71,12 +84,17 @@
     }
     const key = () => 'bus70.onboard.8925.' + JSON.stringify([owner,role,os]);
     function remember(choice) {
-      if (owner) try { localStorage.setItem(key(),choice); } catch (_) {}
+      if (!owner || inApp) return;
+      try {
+        localStorage.setItem(key(),choice);
+        if (canGet && viewed) localStorage.setItem(latestKey(),String(viewed));
+      } catch (_) {}
     }
     let generation = 0, url = '', owner = '', os = '';
 
     function release() {
       ++generation;
+      forgetLink();
       releaseStoreLink();
       if (url) URL.revokeObjectURL(url);
       url = '';
@@ -87,7 +105,10 @@
     }
 
     function reset() {
+      ++lookup;
       owner = os = '';
+      latest = null; viewed = appVersion = 0; inApp = pending = dismissed = offered = false;
+      menu.textContent = '설치 안내'; close.textContent = '웹으로 계속';
       if (dialog.open) dialog.close();
       release();
       open.hidden = menu.hidden = pwa.hidden = true;
@@ -101,6 +122,7 @@
         dialog.close();
         release();
       }
+      dialog.classList.toggle('release-ready',false);
       const ios = os === 'iOS';
       const home = ios && !!standalone();
       const href = ios && !role && storeLink(reviewedStoreLink);
@@ -118,13 +140,83 @@
       tour.href = 'https://sosin.win/#' + (role?'manager':'dispatch');
       get.textContent = canGet?'안드로이드 앱 설치':home?'설치 후 점검':ios?'홈 화면 추가 안내':'웹 앱 설치 안내';
       get.hidden = false;
+      if (canGet) describeRelease();
       dialog.classList.toggle('inline-guide', !manual);
       if (manual) dialog.showModal();
       else dialog.show();
       refresh();
     }
 
+    function describeRelease() {
+      forgetLink();
+      dialog.classList.toggle('release-ready', !!latest);
+      const title=byId('Title'), help=byId('Help');
+      close.textContent=inApp?'나중에':'웹으로 계속';
+      get.hidden=false; get.disabled=pending;
+      if (!latest) {
+        title.textContent='기사 앱 설치 · 업데이트';
+        help.textContent=pending?'최신 버전을 확인하고 있습니다.':'최신 버전을 확인하지 못했습니다. 운행 화면은 계속 사용할 수 있습니다.';
+        get.textContent=pending?'확인 중…':'다시 확인';
+        return;
+      }
+      viewed=latest.versionCode;
+      const target='v'+latest.versionCode;
+      if (inApp) {
+        get.hidden=true;
+        title.textContent=appVersion?'현재 v'+appVersion+' · 배포 버전 '+target:'배포 버전 '+target;
+        if (!appVersion) {
+          help.textContent='설치된 앱 버전을 확인할 수 없습니다. 정차 후 다시 확인하세요.';
+          get.hidden=false; get.textContent='다시 확인';
+        } else if (appVersion >= latest.versionCode) {
+          help.textContent='지금은 업데이트할 필요가 없습니다.';
+          close.textContent='닫기';
+        } else {
+          title.textContent='앱 업데이트 v'+appVersion+' → '+target;
+          help.textContent='정차 후 브라우저에서 기사 로그인을 확인하고 설치 파일을 받으세요. 기존 앱을 지우지 말고 업데이트하세요.';
+          external.href='https://pilot.sosin.win/#driver-install';
+          external.hidden=false;
+        }
+      } else {
+        title.textContent='기사 앱 '+target+' · 설치 및 업데이트';
+        help.textContent='정차 중에 파일을 받아 열고 설치 또는 업데이트를 선택하세요. 웹에서도 계속 이용할 수 있습니다.';
+        get.textContent=target+' 설치 파일 받기';
+      }
+    }
+
+    function present() {
+      if (!owner || !canGet) return;
+      const newer=inApp && latest && appVersion && latest.versionCode>appVersion;
+      menu.textContent=newer?'업데이트 v'+latest.versionCode:inApp?'앱 버전':'설치 안내';
+      if (dialog.open) { if(!url) describeRelease(); return; }
+      if (offered || dismissed || pending) return;
+      const requested = !inApp && root.location?.hash === '#driver-install';
+      if (inApp ? !newer : !requested && read(key()) && (!latest || Number(read(latestKey()))>=latest.versionCode)) return;
+      offered=true;
+      if (requested) try { root.history.replaceState(null,'',root.location.pathname+root.location.search); } catch (_) {}
+      show();
+    }
+    function reportVersion(value) {
+      if (!inApp || !owner || appVersion || !Number.isSafeInteger(value) || value<1) return;
+      appVersion=value;
+      present();
+    }
+    async function checkRelease() {
+      const ticket=++lookup;
+      pending=true; latest=null; status.textContent="";
+      if (inApp) try { root.Bus70Android.locationStatus(); } catch (_) {}
+      if (dialog.open) describeRelease();
+      try {
+        const data=await info();
+        if (ticket!==lookup) return;
+        if (validRelease(data) && data.apkBase64===undefined) latest=data;
+      } catch (_) { /* The dispatch screen must keep working offline. */ }
+      if (ticket!==lookup) return;
+      pending=false;
+      present();
+    }
+
     refresh = () => {
+      if (inApp) { pwa.hidden=true; return; }
       const supported = !!owner && os!=='iOS' && !standalone() && !!promptEvent;
       pwa.hidden = !supported;
       if (!canGet && os !== 'iOS') get.hidden = supported;
@@ -133,8 +225,11 @@
         get.hidden = !canGet;
       }
     };
-    open.onclick = menu.onclick = () => show(true);
-    byId('Close').onclick = () => {remember('web');dialog.close()};
+    open.onclick = menu.onclick = () => {
+      show(true);
+      if(canGet && !pending && !get.disabled) checkRelease();
+    };
+    close.onclick = () => {dismissed=true;remember('web');dialog.close()};
     pwa.onclick = async () => {
       if (!owner || !dialog.open || pwa.hidden || !promptEvent || standalone()) return;
       const ev = promptEvent, request = generation;
@@ -164,6 +259,9 @@
         remember('instructions');
         return;
       }
+      if (pending) return;
+      if (!latest || inApp) { await checkRelease(); return; }
+      const expected=latest;
       release();
       const request = generation;
       const current = () => request === generation && !!owner && dialog.open;
@@ -172,9 +270,9 @@
       try {
         const result = await download();
         if (!current()) return;
-        if (!result.ok || typeof result.apkBase64 !== 'string' ||
-            !/^BUS70-v[1-9]\d*\.apk$/.test(result.filename) ||
-            !Number.isSafeInteger(result.size) || result.size <= 0 ||
+        if (!validRelease(result) || result.versionCode!==expected.versionCode ||
+            result.size!==expected.size || result.sha256!==expected.sha256 ||
+            typeof result.apkBase64 !== 'string' ||
             result.apkBase64.length !== 4 * Math.ceil(result.size / 3)) {
           throw new Error(result.error === 'AUTH_REQUIRED' ? 'expired' : 'unavailable');
         }
@@ -192,9 +290,12 @@
         status.textContent = '다운로드 목록에서 ' + result.filename + '를 열고 ‘설치’ 또는 ‘업데이트’를 누르세요. 기기에서 차단되거나 출처가 의심되면 중단하고 웹으로 계속하세요.';
         get.hidden = true;
       } catch (error) {
-        if (current()) status.textContent = error.message === 'expired'
-          ? '로그인이 만료되었습니다. 다시 로그인한 후 설치해 주세요.'
-          : '설치 파일을 받을 수 없습니다. 다시 시도하거나 웹으로 계속하세요.';
+        if (current()) {
+          latest=null; describeRelease();
+          status.textContent = error.message === 'expired'
+            ? '로그인이 만료되었습니다. 다시 로그인한 후 설치해 주세요.'
+            : '설치 파일을 받을 수 없습니다. 버전을 다시 확인하거나 웹으로 계속하세요.';
+        }
       } finally {
         if (current()) get.disabled = false;
       }
@@ -202,8 +303,10 @@
 
     function start(driverId, verifiedRole='') {
       reset();
-      if (!driverId || native() || typeof dialog.showModal !== 'function') return;
-      os = platform();
+      if (!driverId || typeof dialog.showModal !== 'function') return;
+      inApp = !!android();
+      if (native() && (!inApp || verifiedRole)) return;
+      os = inApp?'Android':platform();
       owner = driverId; role = verifiedRole;
       canGet = os==='Android' && !role;
       if (standalone() && !canGet) {
@@ -211,10 +314,11 @@
         return;
       }
       menu.hidden = false; open.hidden = !!role;
-      try { if (localStorage.getItem(key())) return; } catch (_) {}
+      if (canGet) return checkRelease();
+      if (read(key())) return;
       show();
     }
-    return {start,reset};
+    return {start,reset,reportVersion};
   }
   root.Bus70DriverInstall = {init};
 })(window);

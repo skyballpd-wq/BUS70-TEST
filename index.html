@@ -909,13 +909,22 @@
     .session-bar { flex-wrap:wrap; }
     #driverInstallDialog a, .bus70-help a { display:inline-block; min-height:36px; padding:9px 5px; font-size:14px; color:#14507c; font-weight:600; text-underline-offset:3px; }
     .bus70-help { text-align:center; padding-top:6px; }
+    #driverInstallDialog #driverInstallExternal {
+      display:flex; flex:1 1 9rem; min-height:44px; align-items:center; justify-content:center;
+      padding:9px 12px; background:#065e69; color:white; border-radius:10px; text-decoration:none;
+    }
+    #driverInstallDialog.inline-guide { padding:12px 14px; border-left:4px solid #08757d; }
+    .driver-mode.live-first-screen #driverInstallDialog.inline-guide.release-ready { order:-2; overflow-anchor:none; }
+    #driverInstallDialog.inline-guide p { margin:.35rem 0 .65rem; font-size:14px; }
+    #driverInstallDialog.inline-guide h2 { font-size:17px; line-height:1.35; }
+    #driverInstallDialog #driverInstallExternal[hidden] { display:none; }
     #driverInstallDialog [hidden] { display:none!important; }
   </style>
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8918">
 <link rel="stylesheet" href="./passenger-meter.css?v=8928">
 <link rel="stylesheet" href="./driver-times.css?v=8930">
-<link rel="stylesheet" href="./tap-feedback.css?v=8930">
+<link rel="stylesheet" href="./tap-feedback.css?v=8931">
 <link rel="stylesheet" href="./manager-live.css?v=8928">
 <link rel="stylesheet" href="./operations-notices.css?v=894">
 <link rel="stylesheet" href="./maintenance-board.css?v=895">
@@ -1017,6 +1026,7 @@
       <div class="install-choices">
         <button id="driverInstallClose" type="button" class="secondary">웹으로 계속</button>
         <button id="driverInstallGet" type="button"></button>
+        <a id="driverInstallExternal" rel="noreferrer" hidden>브라우저에서 업데이트</a>
         <button id="driverInstallPwa" type="button" hidden>웹 앱 설치</button>
       </div>
       <a id="driverInstallRetry" hidden>다시 다운로드</a>
@@ -1434,7 +1444,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.30
+    소신여객 통합 운행관리 TEST · v89.31
   </footer>
 
 </div>
@@ -1446,7 +1456,7 @@
   <script src="./manager-time-photo.js?v=8924"></script>
   <script src="./manager-photo-panel.js?v=8924"></script>
 <script src="./login-korean.js"></script>
-<script src="./driver-install.js?v=8925"></script>
+<script src="./driver-install.js?v=8931"></script>
 <script src="./device-status.js?v=8920"></script>
 <script src="./driver-signup.js?v=881"></script>
 <script src="./manager-replacement.js?v=8821"></script>
@@ -1459,7 +1469,7 @@
 <script src="./driver-headway.js?v=8928"></script>
 <script src="./driver-journey.js?v=899"></script>
 <script src="./driver-times.js?v=8930"></script>
-<script src="./tap-feedback.js?v=8930"></script>
+<script src="./tap-feedback.js?v=8931"></script>
 <script src="./manager-gap-alerts.js?v=898"></script>
 <script src="./manager-live.js?v=8928"></script>
 <script src="./driver-viewport.js?v=8913"></script>
@@ -1677,7 +1687,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.30";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.31";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -2769,7 +2779,10 @@
   window.bus70NativeSoundSelected=function(raw){try{const result=typeof raw==="string"?JSON.parse(raw):raw;driverAlertSettings.soundMode="DEVICE_SELECTED";driverAlertSettings.soundName=result.soundName||"기사 선택 내장음";document.getElementById("alarmSoundMode").value="DEVICE_SELECTED";document.getElementById("alertStatus").replaceChildren(el("div","선택 알람음: "+driverAlertSettings.soundName,"notice"));}catch(error){console.warn(error);}};
   window.bus70NativeTestResult=function(raw){try{const result=typeof raw==="string"?JSON.parse(raw):raw;document.getElementById("alertStatus").replaceChildren(el("div",result.message||(result.ok?"화면 꺼짐 시험 알람을 예약했습니다.":"시험 알람 예약에 실패했습니다."),result.ok?"notice":"notice error"));}catch(error){console.warn(error);}};
   window.bus70NativeAlarmStatus=function(raw){try{const result=typeof raw==="string"?JSON.parse(raw):raw;document.getElementById("alertStatus").replaceChildren(el("div",result.message||("현재 미래 알람 "+(result.futureCount||0)+"개가 기기에 예약되어 있습니다."),result.ok?"notice":"notice error"));}catch(error){console.warn(error);}};
-  window.bus70NativeLocationStatus=function(raw){try{const result=typeof raw==="string"?JSON.parse(raw):raw;if(!authToken||currentRole||(result.driverId!==undefined&&result.driverId!==currentDriverId))return;if(result.active && result.permissionGranted!==false && result.latitude!=null && result.longitude!=null)globalThis.pilotDevices?.fix(result.timestamp);globalThis.pilotDevices?.nativeStatus(result);nativeAppVersion=Number(result.versionCode)||0;locationTrackingActive=Boolean(result.active);if(result.permissionGranted!==undefined)locationPermissionState=result.permissionGranted?"granted":"denied";if(result.locationEnabled!==undefined)nativeLocationEnabled=Boolean(result.locationEnabled);const eventSignature=JSON.stringify(result.events||[]),eventsChanged=eventSignature!==nativeEventSignature;nativeEventSignature=eventSignature;nativeEventItems=Array.isArray(result.events)?result.events:[];nativePendingCount=Number(result.pendingCount||0);nativeSyncError=result.syncError||"";if(lastSchedule){overlayGpsEvents(lastSchedule);if(eventsChanged)renderSchedule(false);}if(eventsChanged)refreshRunLogView();locationStatusText=result.message||(locationTrackingActive?"화면을 꺼도 위치 자동 기록·최신 위치 공유가 실행 중입니다.":"위치 자동 기록이 중지되었습니다.");locationStatusType=result.ok===false?"error":locationTrackingActive?"ok":"";nativeArrivalEstimate=result.navigation?{...result.navigation.arrivalEstimate,date:result.navigation.date,dispatchId:result.navigation.dispatchId,vehicleId:result.navigation.vehicleId}:null;restoreNativeNavigation(result);if(result.latitude!==undefined){lastDriverPosition=Bus70Cockpit.nativePosition(result,lastDriverPosition);if(lastSchedule)currentNavigation=routeNavigationState(lastSchedule,lastDriverPosition);}updateLocationPanel();}catch(error){console.warn(error);}};
+  window.bus70NativeLocationStatus=function(raw){try{const result=typeof raw==="string"?JSON.parse(raw):raw;if(!authToken||currentRole)return;
+    // Version belongs to the installed app. Location still requires a matching driver.
+    if(hasAndroidBridge())installGuide.reportVersion(result.versionCode);
+    if(result.driverId!==undefined&&result.driverId!==currentDriverId)return;if(result.active && result.permissionGranted!==false && result.latitude!=null && result.longitude!=null)globalThis.pilotDevices?.fix(result.timestamp);globalThis.pilotDevices?.nativeStatus(result);nativeAppVersion=Number(result.versionCode)||0;locationTrackingActive=Boolean(result.active);if(result.permissionGranted!==undefined)locationPermissionState=result.permissionGranted?"granted":"denied";if(result.locationEnabled!==undefined)nativeLocationEnabled=Boolean(result.locationEnabled);const eventSignature=JSON.stringify(result.events||[]),eventsChanged=eventSignature!==nativeEventSignature;nativeEventSignature=eventSignature;nativeEventItems=Array.isArray(result.events)?result.events:[];nativePendingCount=Number(result.pendingCount||0);nativeSyncError=result.syncError||"";if(lastSchedule){overlayGpsEvents(lastSchedule);if(eventsChanged)renderSchedule(false);}if(eventsChanged)refreshRunLogView();locationStatusText=result.message||(locationTrackingActive?"화면을 꺼도 위치 자동 기록·최신 위치 공유가 실행 중입니다.":"위치 자동 기록이 중지되었습니다.");locationStatusType=result.ok===false?"error":locationTrackingActive?"ok":"";nativeArrivalEstimate=result.navigation?{...result.navigation.arrivalEstimate,date:result.navigation.date,dispatchId:result.navigation.dispatchId,vehicleId:result.navigation.vehicleId}:null;restoreNativeNavigation(result);if(result.latitude!==undefined){lastDriverPosition=Bus70Cockpit.nativePosition(result,lastDriverPosition);if(lastSchedule)currentNavigation=routeNavigationState(lastSchedule,lastDriverPosition);}updateLocationPanel();}catch(error){console.warn(error);}};
 
   function testScreenOffAlarm(){const root=document.getElementById("alertStatus");if(!hasAndroidBridge()||typeof window.Bus70Android.scheduleTestAlarm!=="function"){root.replaceChildren(el("div","화면 꺼짐 시험은 최신 Android 설치형 앱에서 사용할 수 있습니다.","notice error"));return;}window.Bus70Android.scheduleTestAlarm(120,driverAlertSettings.voice,driverAlertSettings.vibration);root.replaceChildren(el("div","2분 후 시험 알람을 예약했습니다. 지금 앱을 닫고 화면을 잠그세요.","notice"));}
   function checkNativeAlarms(){const root=document.getElementById("alertStatus");if(!hasAndroidBridge()||typeof window.Bus70Android.alarmStatus!=="function"){root.replaceChildren(el("div","예약 확인은 최신 Android 설치형 앱에서 사용할 수 있습니다.","notice error"));return;}window.Bus70Android.alarmStatus();}
@@ -4844,7 +4857,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.30'
+    native:hasAndroidBridge,version:'89.31'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
@@ -4998,6 +5011,8 @@
   });
   const installGuide = Bus70DriverInstall.init({
     native: () => hasAndroidBridge() || hasNativeLocationBridge(),
+    android: hasAndroidBridge,
+    info: () => apiPost({action:"session", operation:"driverInstallInfo", token:authToken}, 20000),
     download: () => apiPost({action:"session", operation:"driverInstallApk", token:authToken}, 90000)
   });
   configureMobileCompatibility();

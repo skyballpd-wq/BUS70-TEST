@@ -6,7 +6,7 @@
   'use strict';
   const doc=w.document,selector='button,input[type=button],input[type=submit],[role=button],summary,a[href]';
   const option=doc.getElementById('tapSound'),key='bus70.tapSound';
-  let audio,flash,expiry;
+  let audio,flash,frame;
   if(option){
     try{option.checked=w.localStorage.getItem(key)!=='off';}catch(_){}
     option.addEventListener('change',()=>{
@@ -33,7 +33,10 @@
     }catch(_){/* Muted or unsupported audio must not interfere with a control. */}
   }
   function clear(){
-    w.clearTimeout(expiry);flash?.remove();flash=null;
+    if(frame!=null)w.cancelAnimationFrame(frame);
+    frame=null;
+    flash?.cancel();
+    flash=null;
   }
   function activate(e){
     if(!e.isTrusted||e.button>0||doc.hidden)return;
@@ -42,18 +45,30 @@
     const rect=button.getBoundingClientRect();
     if(rect.width<=0||rect.height<=0)return;
     clear();
-    // A driver may tap the already-selected trip, or the handler may redraw it.
-    // Paint once independently of the target. No second click, vibration or TTS.
-    flash=doc.createElement('div');
-    flash.className='bus70-tap-flash';
-    flash.setAttribute('aria-hidden','true');
-    Object.assign(flash.style,{top:rect.top+'px',left:rect.left+'px',width:rect.width+'px',height:rect.height+'px',
-      borderRadius:w.getComputedStyle(button).borderRadius});
-    (button.closest('dialog[open]')||doc.body).append(flash);
-    expiry=w.setTimeout(clear,520);
     tone();
+    // Press feedback belongs to the original control, never to screen coordinates.
+    // Let click handlers finish first. Skip a stale or replaced control before paint.
+    if(!button.animate||!w.requestAnimationFrame)return;
+    const start=w.performance.now();
+    frame=w.requestAnimationFrame(()=>{
+      frame=null;
+      const remaining=180-(w.performance.now()-start);
+      if(remaining<=0||doc.hidden||!button.isConnected||button.matches(':disabled'))return;
+      const now=button.getBoundingClientRect();
+      if(now.left!==rect.left||now.top!==rect.top||now.width!==rect.width||now.height!==rect.height)return;
+      if(!button.contains(doc.elementFromPoint(now.left+now.width/2,now.top+now.height/2)))return;
+      // A brief static inset preserves keyboard focus and needs no motion or timeout.
+      const ring=w.matchMedia?.('(forced-colors: active)').matches
+        ? {outline:'3px solid Highlight',outlineOffset:'-4px'}
+        : {boxShadow:'inset 0 0 0 3px #ffc13f,inset 0 0 0 5px #043c5c'};
+      const effect=button.animate([ring,ring],{id:'bus70-tap-flash',duration:remaining,fill:'none'});
+      flash=effect;
+      effect.onfinish=()=>{if(flash===effect)flash=null;};
+    });
   }
   doc.addEventListener('click',activate,true);
+  doc.addEventListener('visibilitychange',clear,true);
   w.addEventListener('scroll',clear,true);
+  w.addEventListener('resize',clear,true);
   w.addEventListener('pagehide',()=>{clear();if(audio){audio.close().catch(()=>{});audio=null;}});
 });
