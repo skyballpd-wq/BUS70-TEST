@@ -4,7 +4,7 @@ function section(name,next){return html.slice(html.indexOf('  function '+name+'(
 const fixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body class="driver-mode"><div class="app"><main class="content" id="test-root"></main></div><input id="workDate" type="hidden" value="2099-01-10">
 <script>${fs.readFileSync('driver-times.js','utf8')}</script><script>${fs.readFileSync('road-safety.js','utf8')}</script><script>${fs.readFileSync('driver-recording.js','utf8')}</script><script>${fs.readFileSync('driver-cockpit.js','utf8')}</script><script>${fs.readFileSync('driver-automation.js','utf8')}</script><script>
 const localStorage={getItem:()=>null};
-const currentDriverId='SYNTHETIC';
+const currentDriverId='SYNTHETIC',currentRole='',authToken='SIMULATED';
 const todayLocal=()=> '2099-01-10';
 const trip={trip:5,startTime:'10:00',startPlace:'합성기점',endPlace:'합성종점'},log={};
 let lastSchedule={ok:true,temporalState:'CURRENT',route:'5',trips:[trip],dispatch:{seq:2},vehicle:{displayNo:'가상1234'},routeProfile:{stops:[]}},activeTripIndex=0,followCurrentTrip=true,currentRoute='5';
@@ -22,7 +22,7 @@ ${html.slice(html.indexOf('  let roadSafetyState='),html.indexOf('  function sta
 ${section('tripProgressValue','driverTripProgress')}
 ${section('liveDistanceLabel','liveHeadwayLabel')}
 ${section('updateDriverLiveDashboard','liveMetric')}
-${section('renderDriverLiveDashboard','locationCoverage')}
+${section('departureNoticeMode','locationCoverage')}
 // The fixture date is deliberately in the past relative to the test clock.
 Bus70Automation.moment=()=>Date.now()-10000;
 renderDriverLiveDashboard(document.getElementById('test-root'),lastSchedule);updateDriverLiveDashboard();
@@ -55,6 +55,17 @@ renderDriverLiveDashboard(document.getElementById('test-root'),lastSchedule);upd
  assert.match(await page.locator('#driverArrivalEstimate').textContent(),/최근 추정 유지.*기준.*차고지 도착 추정/);
  assert(await page.locator('#driverArrivalEstimate').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'arrival estimate must wrap within narrow phones');
  if(process.env.CONTACT_LAYOUT_OUTPUT){fs.mkdirSync(process.env.CONTACT_LAYOUT_OUTPUT,{recursive:true});await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/live-return-'+width+'.png',fullPage:true});}
+ // Exercise the actual driver notice without opening a dialer or contacting an office.
+ await page.evaluate(()=>{
+   lastSchedule.route='70';trip.startPlace='송내역';trip.serviceEndType='RETURN_ONLY';
+   context.state='출발 대기';delete log.actualStart;lastDriverPosition.coords.speed=0;
+   lastDriverPosition.timestamp=Date.now();updateDriverLiveDashboard();
+ });
+ assert(await page.locator('#driverDepartureNotice button').isVisible());
+ assert.match(await page.locator('#driverDepartureNotice').innerText(),/영업소장/);
+ await page.evaluate(()=>{log.actualStart='observed';updateDriverLiveDashboard();});
+ assert(await page.locator('#driverDepartureNotice').isHidden());
+ assert.deepEqual(errors,[]);
  await page.close();
  }
  console.log('320/360/412px actual dashboard renderer: API outage, GPS speed, unknown progress, future waiting and recovery passed');
