@@ -3322,16 +3322,16 @@
     if(progressLabel)progressLabel.textContent=(navigation.configured||navigation.retained)?"정류장 "+navigation.tripPassedStops+" / "+navigation.tripStopCount+" · "+tripProgress+"%":"정류장 통과 정보 대기";
     if(ring){ring.style.setProperty("--progress",String(tripProgress));ring.classList.toggle("moving",Boolean(displayLive&&navigation.configured&&tripProgress>0&&tripProgress<100));ring.setAttribute("aria-valuenow",String(tripProgress));ring.setAttribute("aria-valuetext",tripProgress+"% 진행");if(ringLabel)ringLabel.textContent=provisional?tripProgress+"% · GPS 위치 · 출발 미기록":recordingHealth.blocked?"진행률 미확인 · 차량 대조 대기":waiting?"0% · 출발 대기":(navigation.configured||navigation.retained)?tripProgress+"% · "+(navigation.retained?"마지막 확인 · "+Math.max(0,Math.floor((Date.now()-Number(navigation.timestamp||0))/1000))+"초 전":Bus70Cockpit.travelDirection(context.trip,navigation)):tripProgress===100?"100% · "+context.state:displayLive?"위치 대기":"선택한 탕의 계획·기록";}
     if(displayLive&&ring&&typeof Bus70Cockpit!=="undefined")try{
-      const path=navigation.path||Bus70Automation.course(context.trip,lastSchedule.routeProfile?.stops||[]);
+      const path=navigation.path?.stops?.length?navigation.path:Bus70Automation.course(context.trip,lastSchedule.routeProfile?.stops||[]);
       const at=Date.now(),preview=Bus70Cockpit.peerPreview(context,navigation,at);
       const running=Boolean(context.log.actualStart&&!context.log.actualEnd);
       const scope={...driverAssignmentBinding(lastSchedule),route:String(lastSchedule.route),date:document.getElementById("workDate").value,
         trip:context.trip.trip,running:running||preview,turned:Boolean(context.log.actualTurn),
         paused:!locationTrackingActive||localStorage.getItem(driverLocationPreference())==="N"||!running};
-      const view=Bus70Cockpit.reception(path,liveFleet,navigation,scope,at,headwayState.history);
+      const view=Bus70Cockpit.reception(path,liveFleet,navigation,scope,at,typeof headwayState==="undefined"?null:headwayState.history);
       const peers=view.peers,ref=view.ref;
       updateHeadwayCards(context,navigation,peers);
-      headwayState.history=view.history;
+      if(typeof headwayState!=="undefined")headwayState.history=view.history;
       let peerLabel=document.getElementById("driverRingPeers");
       if(!peerLabel){
         peerLabel=el("div",null,"ring-peer-label");peerLabel.id="driverRingPeers";
@@ -3353,7 +3353,7 @@
       basis.textContent=ref?'경기정보 참고 · '+Bus70Cockpit.ageLabel(ref.at,at)+' 조회'+(peers.length?'':' · 같은 방향 차량 확인 중'):
         (preview?"발차 미확인 · ":"")+status+age+(history?" · 점선은 이전 위치":"");
       const mode=ref?'provider':delayed||history?'held':'live';
-      basis.dataset.reception=mode;ring.dataset.reception=mode;
+      basis.setAttribute('data-reception',mode);ring.setAttribute('data-reception',mode);
       const total=navigation.tripStopCount||path?.stops.length||0;
       const passed=ref?ref.index+1:tripProgress===100?total:(navigation.configured||navigation.retained)?navigation.tripPassedStops:0;
       Bus70Cockpit.drawRing(ring,total,passed,ref?.percent??tripProgress,ref?'provider':Boolean(navigation.retained),
