@@ -54,6 +54,40 @@ public class RouteMatcherTest {
         assertEquals(-1,LocationFixPolicy.speed(true,true,8,true,5),0);
         assertEquals(8,LocationFixPolicy.speed(true,true,8,true,1),0);
     }
+    @Test public void delayedFixRespectsBothClocksAndFreshNetworkFallback(){
+        long now = 100000L;
+        assertTrue(LocationFixPolicy.timelyWallClock(now, now-10000));
+        assertFalse(LocationFixPolicy.timelyWallClock(now, now-10001));
+        assertTrue(LocationFixPolicy.timelyWallClock(now, now+5000));
+        assertFalse(LocationFixPolicy.timelyWallClock(now, now+5001));
+        assertFalse(LocationFixPolicy.timelyWallClock(now, 0));
+        assertFalse(LocationFixPolicy.accept(10001, now, now-1000, true, 0, 5));
+        assertFalse(LocationFixPolicy.accept(0, now, now-1000, false, 6000, 5));
+        assertTrue(LocationFixPolicy.accept(0, now, now-1000, false, 6001, 60));
+        assertFalse(LocationFixPolicy.accept(0, now, now-1000, false, 6001, 61));
+    }
+    @Test public void stationaryHeartbeatAllowsForDisplayPollingAndHonoursServerMinimum(){
+        long last = 100000L;
+        assertTrue(LocationFixPolicy.uploadDue(last, 0, 15000, false, false));
+        assertFalse(LocationFixPolicy.uploadDue(last+29999, last, 15000, true, true));
+        assertTrue(LocationFixPolicy.uploadDue(last+30000, last, 15000, true, true));
+        assertFalse(LocationFixPolicy.uploadDue(last+59999, last, 15000, false, true));
+        assertTrue(LocationFixPolicy.uploadDue(last+60000, last, 15000, false, true));
+        assertFalse(LocationFixPolicy.uploadDue(last+30000, last, 45000, true, true));
+        assertTrue(LocationFixPolicy.uploadDue(last+45000, last, 45000, true, true));
+        // Failed saves do not count as confirmed stationary positions.
+        assertFalse(LocationFixPolicy.uploadDue(last+14999, last, 0, true, false));
+        assertTrue(LocationFixPolicy.uploadDue(last+15000, last, 15000, true, false));
+    }
+    @Test public void pendingRefreshNeverExtendsReferenceAge(){
+        long fetched = 100000L;
+        assertTrue(LocationFixPolicy.retainReference("GBIS_REFRESH_PENDING",true,fetched,fetched+60000));
+        assertFalse(LocationFixPolicy.retainReference("GBIS_REFRESH_PENDING",true,fetched,fetched+60001));
+        assertFalse(LocationFixPolicy.retainReference("GBIS_REFRESH_PENDING",true,fetched,fetched-1));
+        assertFalse(LocationFixPolicy.retainReference("GBIS_REFRESH_PENDING",false,fetched,fetched));
+        assertFalse(LocationFixPolicy.retainReference("GBIS_DAILY_LIMIT",true,fetched,fetched));
+        assertFalse(LocationFixPolicy.retainReference("GBIS_HTTP_429",true,fetched,fetched));
+    }
     @Test public void fullCircuitWithoutTurnTimestamp()throws Exception {
         JSONArray stops=new JSONArray(new String(getClass().getResourceAsStream("/route5-public-stops.json").readAllBytes(),StandardCharsets.UTF_8));
         JSONObject course=new JSONObject().put("stops",stops).put("turnIndex",55).put("pivotIndex",57),previous=null;long time=100000000L;double last=0;

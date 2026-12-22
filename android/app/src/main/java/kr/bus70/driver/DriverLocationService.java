@@ -61,7 +61,9 @@ public class DriverLocationService extends Service implements LocationListener {
     private JSONObject routeReference;
     private String scheduleRaw = "";
     private String scheduleKey = "";
-    private volatile boolean liveLocationInFlight;
+    // GPS callbacks and upload completion both run on the main thread.
+    private boolean liveLocationInFlight;
+    private long uploadScope;
     private long lastLiveLocationAt;
     private Location lastLiveLocation;
     private long lastAcceptedFix;
@@ -179,7 +181,14 @@ public class DriverLocationService extends Service implements LocationListener {
             String raw = store.trackingSchedule();
             if (raw.isEmpty()) return false;
             if (raw.equals(scheduleRaw) && schedule != null) return true;
-            schedule = new JSONObject(raw);
+            JSONObject next = new JSONObject(raw);
+            if (schedule == null || !sameLiveScope(schedule, next)) {
+                uploadScope++;
+                lastLiveLocationAt = 0;
+                lastLiveLocation = null;
+                routeReference = null;
+            }
+            schedule = next;
             schedule.put("trips", TripOrder.actual(schedule.optJSONArray("trips")));
             JSONArray queued=new JSONArray(store.eventOutbox());EventOutbox.overlay(queued,schedule);store.eventOutbox(queued.toString());
             scheduleRaw = raw;
@@ -245,7 +254,9 @@ public class DriverLocationService extends Service implements LocationListener {
         long elapsed=android.os.SystemClock.elapsedRealtimeNanos()/1000000L,fixElapsed=location.getElapsedRealtimeNanos()/1000000L;
         boolean gps=LocationManager.GPS_PROVIDER.equals(location.getProvider());
         if(!location.hasAccuracy()||!LocationFixPolicy.accept(elapsed-fixElapsed,fix,lastAcceptedFix,gps,lastGpsElapsed==0?Long.MAX_VALUE:elapsed-lastGpsElapsed,location.getAccuracy()))return;
-        if(gps)lastGpsElapsed=elapsed;
+        // A delayed GPS callback should not suppress a newer network fix.
+        if (!LocationFixPolicy.timelyWallClock(now, fix)) return;
+        if(gps)lastGpsElapsed=fixElapsed;
         lastAcceptedFix=fix;
         float speed=LocationFixPolicy.speed(gps,location.hasSpeed(),location.getSpeed(),location.hasSpeedAccuracy(),location.getSpeedAccuracyMetersPerSecond());
         if(speed<0)location.removeSpeed();else location.setSpeed(speed);
@@ -476,19 +487,30 @@ public class DriverLocationService extends Service implements LocationListener {
         });
     }
 
+    private static boolean sameLiveScope(JSONObject before, JSONObject after) {
+        for (String field : new String[]{"driverId","date","route","sequence","dispatchId","vehicleId","token","apiUrl"}) {
+            if (!before.optString(field).equals(after.optString(field))) return false;
+        }
+        return true;
+    }
+
     private void postLiveLocation(JSONObject trip, Location location, String direction,JSONObject navigation) {
-        final String requestBinding=scheduleKey;
+        final long requestScope=uploadScope;
+        final String endpoint=schedule.optString("apiUrl");
         JSONObject live = schedule.optJSONObject("liveLocation");
         if (live != null && !live.optBoolean("enabled", true)) return;
-        long now = System.currentTimeMillis(), minimum = Math.max(15, live == null ? 20 : live.optInt("minimumIntervalSeconds", 20)) * 1000L;
-        if (liveLocationInFlight || now - lastLiveLocationAt < minimum) return;
-        if (lastLiveLocation != null && now - lastLiveLocationAt < 60000L && location.distanceTo(lastLiveLocation) < 20f) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        long minimum = Math.max(15, live == null ? 20 : live.optInt("minimumIntervalSeconds", 20)) * 1000L;
+        if (liveLocationInFlight) return;
+        boolean active = !trip.optString("actualStart").isEmpty() && trip.optString("actualEnd").isEmpty();
+        boolean nearby = lastLiveLocation != null && location.distanceTo(lastLiveLocation) < 20f;
+        if (!LocationFixPolicy.uploadDue(now, lastLiveLocationAt, minimum, active, nearby)) return;
         liveLocationInFlight = true;
         lastLiveLocationAt = now;
-        lastLiveLocation = new Location(location);
+        final Location submitted = new Location(location);
         JSONObject body = new JSONObject();
         try {
-            body.put("action", "managerAccountUpsert").put("operation", "driverLiveLocationSave")
+            body.put("action", "managerAccountUpsert").put("operation", "driverLiveLocationSave").put("referenceOnly", true)
                     .put("token", schedule.optString("token")).put("date", schedule.optString("date"))
                     .put("dispatchId", schedule.optString("dispatchId")).put("vehicleId", schedule.optString("vehicleId"))
                     .put("sequence", schedule.optInt("sequence"))
@@ -503,31 +525,52 @@ public class DriverLocationService extends Service implements LocationListener {
             return;
         }
         network.execute(() -> {
-            try {
-                JSONObject result = postJson(schedule.optString("apiUrl"), body);
-                if(result.optBoolean("ok")&&result.optJSONObject("crossCheck")!=null){
-                    JSONObject reference=result.getJSONObject("crossCheck");
-                    main.post(()->{
-                        if(!requestBinding.equals(scheduleKey))return;
-                        routeReference=reference;
-                        try{
-                            long fetched=reference.optLong("fetchedAt");
-                            boolean same=reference.optString("date").equals(schedule.optString("date"))&&reference.optString("dispatchId").equals(schedule.optString("dispatchId"))&&reference.optString("vehicleId").equals(schedule.optString("vehicleId"));
-                            if(same&&System.currentTimeMillis()-location.getTime()<=20000&&location.hasSpeed()&&location.getSpeed()>=2.8&&reference.optBoolean("available")&&"GYEONGGI_BUS_LOCATION_V2".equals(reference.optString("source"))&&!"DIFFERENT".equals(reference.optString("status"))&&Math.abs(System.currentTimeMillis()-fetched)<=60000){
-                                JSONArray stops=trip.optJSONObject("course")==null?null:trip.getJSONObject("course").optJSONArray("stops");
-                                if(stops!=null)for(int i=0;i<stops.length();i++){JSONObject stop=stops.getJSONObject(i);String station=reference.optString("stationId");if(stop.optInt("order")==reference.optInt("stationSeq")&&(station.isEmpty()||station.equals(stop.optString("stationId",stop.optString("id")))||stop.optString("id").endsWith("-"+station))&&RouteMatcher.distance(location.getLatitude(),location.getLongitude(),stop)<=120){states.put("vehicleIdentityAt",fetched);store.locationState(states.toString());break;}}
-                            }
-                        }catch(Exception ignored){}
-                    });
-                }
-                if (!result.optBoolean("ok") && bindingError(result.optString("error"))) {
-                    main.post(() -> failAndStop(result.optString("message", "확정 배차 또는 배정 차량이 변경되어 위치 추적을 중지했습니다.")));
-                }
-            } catch (Exception error) {
-                lastLiveLocationAt = Math.max(0, System.currentTimeMillis() - minimum);
-            } finally {
+            JSONObject response;
+            try { response = postJson(endpoint, body); }
+            catch (Exception error) { response = null; }
+            final JSONObject result = response;
+            main.post(() -> {
                 liveLocationInFlight = false;
-            }
+                if (network.isShutdown() || !running || !store.locationTracking() || !loadSchedule() || requestScope != uploadScope) return;
+                if (result == null || !result.optBoolean("ok")) {
+                    // Keep the minimum spacing, never let a failed send suppress a retry for a full heartbeat.
+                    lastLiveLocation = null;
+                    if (result != null && bindingError(result.optString("error"))) {
+                        failAndStop(result.optString("message", "확정 배차 또는 배정 차량이 변경되어 위치 추적을 중지했습니다."));
+                    }
+                    return;
+                }
+                lastLiveLocation = submitted;
+                JSONObject reference = result.optJSONObject("crossCheck");
+                if (reference == null) return;
+                long received = System.currentTimeMillis();
+                if (routeReference != null && LocationFixPolicy.retainReference(reference.optString("error"),
+                        routeReference.optBoolean("available"), routeReference.optLong("fetchedAt"), received)) return;
+                routeReference = reference;
+                long fetched = reference.optLong("fetchedAt");
+                boolean same = reference.optString("date").equals(schedule.optString("date"))
+                        && reference.optString("dispatchId").equals(schedule.optString("dispatchId"))
+                        && reference.optString("vehicleId").equals(schedule.optString("vehicleId"));
+                if (!same || received < submitted.getTime() || received - submitted.getTime() > 20000L
+                        || !submitted.hasSpeed() || submitted.getSpeed() < 2.8 || !reference.optBoolean("available")
+                        || !"GYEONGGI_BUS_LOCATION_V2".equals(reference.optString("source"))
+                        || "DIFFERENT".equals(reference.optString("status")) || received < fetched || received - fetched > 60000L) return;
+                JSONArray stops = trip.optJSONObject("course") == null ? null : trip.optJSONObject("course").optJSONArray("stops");
+                if (stops == null) return;
+                try {
+                    for (int i=0; i<stops.length(); i++) {
+                        JSONObject stop = stops.getJSONObject(i);
+                        String station = reference.optString("stationId");
+                        if (stop.optInt("order") == reference.optInt("stationSeq")
+                                && (station.isEmpty() || station.equals(stop.optString("stationId",stop.optString("id"))) || stop.optString("id").endsWith("-" + station))
+                                && RouteMatcher.distance(submitted.getLatitude(),submitted.getLongitude(),stop) <= 120) {
+                            states.put("vehicleIdentityAt",fetched);
+                            store.locationState(states.toString());
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {}
+            });
         });
     }
 
