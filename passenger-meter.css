@@ -1,0 +1,30 @@
+.bus70-passengers{display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;line-height:1.3;min-width:0;max-width:100%;flex-wrap:wrap;color:#173552;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.bus70-passengers .bus70-people{display:inline-flex;align-items:flex-end;gap:1px;flex:none}
+.bus70-people>svg{display:block;width:10px;height:18px;color:#087b68}
+.bus70-people>svg:nth-child(2){color:#119566}
+.bus70-people>svg:nth-child(3){color:#c58a00}
+.bus70-people>svg:nth-child(4){color:#dd5b12}
+.bus70-people>svg:nth-child(5){color:#bd2745}
+.bus70-passengers[data-kind="grade"]{padding:1px 5px;color:#43576e;background:#edf2f8;border-radius:4px}
+.bus70-passengers[data-level="여유"]{color:#11604b;background:#dcf6ec}
+.bus70-passengers[data-level="혼잡"]{color:#8f3c03;background:#ffeddc}
+.bus70-passengers[data-level="매우혼잡"]{color:#9c1531;background:#ffe7ec}
+.bus70-passengers.bus70-full{color:#a21c37}
+.bus70-passengers:is([data-kind="unknown"],[data-kind="stale"],[data-kind="invalid"]){color:#56687b;font-weight:500}
+.headway-card .bus70-passengers{font-size:11px;gap:3px}
+.headway-card .bus70-people>svg{width:7px;height:13px}
+@media(max-width:350px){
+  .headway-card .bus70-people>svg{width:6px;height:12px}
+  .headway-card .bus70-passengers{font-size:10px;gap:2px}
+}
+
+/* Preserve the primary spacing row and the plate on compact driver screens. */
+.headway-title .headway-driver{flex:1 1 auto;min-width:0;color:#274864;font-weight:650;font-size:12px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.headway-title .headway-identity{flex:0 0 auto}
+@media(min-height:740px) and (min-width:380px){
+  .headway-title .headway-driver{font-size:13px}
+}
+@media(max-width:350px){
+  .headway-title .headway-driver{font-size:10px}
+  .headway-title .headway-identity{font-size:11px}
+}

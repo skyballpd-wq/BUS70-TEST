@@ -1,0 +1,51 @@
+/* Keep all office routes together, with independent scrolling per route. */
+body.manager-layout .app:has(#managerLivePanel:not([hidden])){max-width:1740px}
+#managerLivePanel{color:#173651;container-type:inline-size}
+#managerLivePanel .k1-deck{grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));align-items:start;gap:12px}
+#managerLivePanel .route-snapshot{align-items:center;cursor:auto;background:white;border:1px solid #cbd9e5;box-shadow:0 3px 9px #19385108;gap:6px 9px;border-radius:13px;padding:12px;overflow:hidden}
+#managerLivePanel .route-snapshot>strong{line-height:1.2;font-size:22px;letter-spacing:-.04em}
+#managerLivePanel .route-snapshot>b{font-size:12px}
+#managerLivePanel .route-snapshot .route-bound{font-size:12px;letter-spacing:-.01em}
+#managerLivePanel button:is(.route-pair,.k1-plate,.k1-driver,.k1-jump,.k1-route-contact){width:auto;margin:0;padding:0;height:auto;min-height:0;border:0;cursor:pointer;box-shadow:none;box-sizing:border-box}
+#managerLivePanel button.route-pair{font:700 12px/21px system-ui;background:#d8e7f1;color:#143d58;border-radius:5px}
+#managerLivePanel button.route-pair.flagged{background:#ffdbb9;color:#792700}
+#managerLivePanel button.k1-jump{margin-left:auto;font:650 12px/1.5 system-ui;color:#275476;padding:5px 8px;background:#eff5fa;border-radius:6px}
+#managerLivePanel button.k1-route-contact{color:#105471;background:transparent;font:700 14px/1.5 system-ui;margin-right:8px}
+#managerLivePanel button:is(.k1-driver,.k1-route-contact):hover{text-decoration:underline}
+#managerLivePanel button:is(.route-pair,.k1-plate,.k1-jump):hover{box-shadow:0 0 0 2px #40b9bd}
+#managerLivePanel button:focus-visible{outline:3px solid #0d9bb0;outline-offset:1px}
+#managerLivePanel .k1-list{width:100%;min-width:0;max-height:clamp(300px,49vh,650px);overflow:auto;scrollbar-width:thin;scrollbar-color:#acc0d2 #f0f4f8}
+.k1-direction{padding:6px 8px;background:#ecf3f8;color:#315472;font-size:12px;position:sticky;top:0;z-index:1;border-radius:5px}
+.k1-vehicle{padding:7px 1px;border-bottom:1px solid #e4ebf1;line-height:1.4}
+.k1-vehicle:last-child{border:0}
+.k1-identity,.k1-position,.k1-inline{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px}
+.k1-identity small{color:#597087;font-size:11px}
+#managerLivePanel .k1-identity .k1-plate{display:inline-flex;align-items:center;gap:4px;color:#fff;background:#164b71;padding:4px 6px;font:700 13px/1.5 system-ui;border-radius:6px}
+.k1-plate:before{content:"";display:inline-block;width:12px;height:15px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 19'%3E%3Crect x='1' y='1' width='14' height='15' rx='3' fill='white'/%3E%3Crect x='3' y='4' width='10' height='6' rx='1.2' fill='%23164b71'/%3E%3Cpath stroke='white' stroke-width='2' d='M4 15v3m8-3v3'/%3E%3Cpath stroke='%23164b71' stroke-width='2' d='M3 13h2m6 0h2'/%3E%3C/svg%3E")}
+#managerLivePanel .k1-identity .k1-driver{font:700 14px/1.6 system-ui;color:#103753;background:transparent;border-radius:4px;padding:3px 0}
+#managerLivePanel .k1-identity span:is(.k1-plate,.k1-driver){color:#50647a;background:#f0f4f8}
+#managerLivePanel .k1-identity span.k1-plate:before{filter:brightness(.55)}
+.k1-identity .bus70-passengers{margin-left:auto}
+.k1-position{justify-content:space-between;margin-top:4px;color:#4a647a;font-size:12px;font-weight:550;gap:4px}
+.k1-position>span:first-child{flex:1 1 105px}
+.k1-space{color:#266584;font-weight:700}
+.k1-tight{color:#9d3a08;background:#fff0dc;padding:1px 4px;border-radius:4px}
+.k1-contact{width:min(430px,94vw);box-sizing:border-box;max-height:90vh;overflow:auto;border:0;padding:20px;background:white;border-radius:16px;color:#193a53;box-shadow:0 20px 80px #031e3c55;font:500 14px/1.5 system-ui}
+.k1-contact::backdrop{background:#0c213f69}
+.k1-contact h3,.k1-contact p{margin:4px 0 10px}
+.k1-contact h3{font-size:19px}
+#managerLivePanel .k1-contact button{margin:5px 0;padding:9px 12px;min-height:40px;height:auto;width:100%;box-sizing:border-box;background:#154b71;color:white;border:0;font:700 14px/1.4 system-ui;border-radius:9px}
+#managerLivePanel .k1-contact .k1-inline button{flex:1 1 auto;width:auto}
+#managerLivePanel .k1-contact .k1-close{margin-left:auto;flex:0 0 auto;background:#eff5fa;color:#315472}
+#managerLivePanel .k1-contact button[aria-pressed=false]{color:#315472;background:#eff5fa}
+#managerLivePanel .k1-contact button.k1-publish{background:#00735e}
+#managerLivePanel .k1-contact button:disabled{opacity:.5;cursor:default}
+.k1-contact label{display:block;margin:8px 0;font-size:14px;font-weight:700}
+.k1-contact input:not([type=checkbox]),.k1-contact textarea{display:block;width:100%;margin:4px 0;padding:9px 10px;border:1px solid #aac0d2;color:#173651;border-radius:8px;box-sizing:border-box;resize:vertical;font:400 16px/1.5 system-ui}
+.k1-contact input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin:0 6px 0 0}
+.k1-contact .k1-note{color:#506a79;font-size:12px}
+.k1-contact .k1-status{font-size:14px;color:#7d3f16;margin:6px 0 0}
+.k1-preview:not(:empty){background:#eff5fa;border-radius:8px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.k1-contact [hidden]{display:none!important}
+@media(max-width:640px){#managerLivePanel{padding:10px;border:0}#managerLivePanel .route-snapshot{padding:10px}#managerLivePanel .k1-list{max-height:360px}.k1-contact{padding:14px}}
+@container(min-width:960px) and (max-width:1255px){#managerLivePanel .k1-deck:has(>article:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}

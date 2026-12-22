@@ -22,7 +22,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    followCurrentTrip=true;activeTripIndex=0;locationTrackingActive=true;locationPermissionState='granted';nativeLocationEnabled=true;operationDataLoaded=true;
    lastDriverPosition={timestamp:Date.now(),coords:{latitude:37.010,longitude:127,accuracy:2,speed:7}};
    cockpitWeather={available:true,temperature:12.3,condition:'맑음',windMps:2.1,observedAt:new Date(Date.now()).toISOString()};
-   liveFleet={route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사'},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사'}],positions:[7,9,12,15].map((i,n)=>({route:'5',date:'2099-01-08',vehicleId:'TEST-PEER-'+n,running:true,matchedStopOrder:i+1,recordedAt:new Date(Date.now()).toISOString(),accuracyM:3})),crossCheck:{available:true,fleet:[7,9,12,15].map((i,n)=>({source:'GYEONGGI_BUS_LOCATION_V2',positionBasis:'PROVIDER_STOP_REFERENCE',vehicleId:'TEST-PEER-'+n,route:'5',date:'2099-01-08',matchedStopOrder:i+1,stateCd:1,crowded:n+1,fetchedAt:Date.now()}))}};
+   liveFleet={route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사',peerNameVerified:true,peerSide:'front',peerRank:1,peerNameUntil:Date.now()+45000,peerStopOrder:13},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사',peerNameVerified:true,peerSide:'rear',peerRank:1,peerNameUntil:Date.now()+45000,peerStopOrder:10},{sequence:4,vehicleId:'TEST-PEER-3',vehicleNo:'시험00가9004',driverName:'가상후속',peerNameVerified:true,peerSide:'front',peerRank:2,peerNameUntil:Date.now()+45000,peerStopOrder:16}],positions:[7,9,12,15].map((i,n)=>({route:'5',date:'2099-01-08',vehicleId:'TEST-PEER-'+n,running:true,matchedStopOrder:i+1,recordedAt:new Date(Date.now()).toISOString(),accuracyM:3})),crossCheck:{available:true,fleet:[7,9,12,15].map((i,n)=>({source:'GYEONGGI_BUS_LOCATION_V2',positionBasis:'PROVIDER_STOP_REFERENCE',vehicleId:'TEST-PEER-'+n,route:'5',date:'2099-01-08',matchedStopOrder:i+1,stateCd:1,crowded:n+1,fetchedAt:Date.now()}))}};
    routeNavigationState=()=>({configured:true,trip:1,timestamp:Date.now(),matchedIndex:10,tripPassedStops:11,tripStopCount:61,tripProgressPercent:18,previousStop:'성곡중학교.장애인종합복지관',nextStop:'수주도서관.고강선사유적공원',direction:'회차 방면',path:Bus70Automation.course(trip,stops)});
    renderSchedule(false);window.scrollTo(0,0);
   });
@@ -83,19 +83,20 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    if(process.env.CONTACT_LAYOUT_OUTPUT)await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/bounds-'+label.replace(/[^a-z0-9-]/gi,'-')+'.png'});
    assert.deepEqual(result.outside,[],label+' child overflow '+JSON.stringify(result.geometry));assert.deepEqual(result.overlaps,[],label+' live elements overlap');assert.deepEqual(result.textOutside,[],label+' text touches station ticks '+JSON.stringify(result.geometry));assert(result.secondaryClear&&result.horizontal,label+' secondary/page overflow');
   };
-  assert.match(await page.locator('[data-journey-time=departure]').innerText(),/기록 10:00:00/);
-  assert.match(await page.locator('[data-journey-time=arrival]').innerText(),/회차 기록 후/);
+  assert.match(await page.locator('[data-phase=start] .k1-layer').innerText(),/실제 10:00:00/);
+  assert.match(await page.locator('[data-phase=end] .k1-layer').innerText(),/회차 후 예상/);
   await check('running '+width+'x'+height);
   await contained('running '+width+'x'+height);
   assert.equal(await page.locator('.orbit-point.depot strong').innerText(),'고강차고지');
   assert.equal(await page.locator('.orbit-point.turn strong').innerText(),'삼정복지회관');
   assert.equal(await page.locator('.orbit-point.turn strong').getAttribute('aria-label'),'삼정종합사회복지회관');
-  assert.equal(await page.locator('.orbit-point.depot .before>span').innerText(),'출발 10:00');
-  assert.equal(await page.locator('.orbit-point.depot .after>span').innerText(),'도착 12:00');
+  assert.equal(await page.locator('[data-phase=start] .k1-plan').innerText(),'예정 10:00');
+  assert.equal(await page.locator('[data-phase=end] .k1-plan').innerText(),'예정 12:00');
   assert.match(await page.locator('#driverTripProgressValue').innerText(),/18%/);
   await page.evaluate(()=>{headwayState.samples=[60,65,55].map(seconds=>({at:Date.now()-60000,seconds}));updateDriverLiveDashboard();});
   assert.match(await page.locator('#driverPlannedGaps .front').innerText(),/예정[\s\S]*7분 · 약7정류장/);
-  assert.match(await page.locator('#driverTurnTimes').innerText(),/예정[\s\S]*11:00[\s\S]*예상[\s\S]*기록/);
+  assert.match(await page.locator('#driverTurnTimes').innerText(),/예정[\s\S]*11:00[\s\S]*예상/);
+  assert.equal(await page.locator('#driverTurnTimes .k1-layer').count(),1);
   assert(await page.locator('.cockpit-target').evaluate(n=>n.hidden),'turnaround planned time is not duplicated below the station names');
   assert.match(await page.locator('.physical-turn').innerText(),/테크노파크/);
   await check('comparison '+width+'x'+height);
@@ -110,18 +111,38 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   assert(cardsFit,'headway text stays within each card without overlapping at '+width+'x'+height);
   assert.equal(await page.locator('.route-peer').count(),4);
   assert.match(await page.locator('#driverPlannedGaps .front').innerText(),/9002호/);
-  assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerText(),/시험앞기사|시험뒷기사|기사 확인 중/);
+  assert.equal(await page.locator('#driverPlannedGaps .front .headway-driver').innerText(),'시험앞기사');
+  assert.equal(await page.locator('#driverPlannedGaps .rear .headway-driver').innerText(),'시험뒷기사');
+  assert.match(await page.locator('#driverPlannedGaps .front .headway-peer2').textContent(),/앞2 · 9004 · 가상후속/);
+  await page.evaluate(()=>{liveFleet.roster[0].driverName='가상교대';updateDriverLiveDashboard();});
+  assert.equal(await page.locator('#driverPlannedGaps .front .headway-driver').innerText(),'가상교대');
+  await page.evaluate(()=>{delete liveFleet.roster[0].driverName;updateDriverLiveDashboard();});
+  assert.equal(await page.locator('#driverPlannedGaps .front .headway-driver').innerText(),'기사 미확인');
+  assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerHTML(),/시험앞기사|가상교대/);
   assert.doesNotMatch(await page.locator('.route-peer title').allTextContents().then(t=>t.join(' ')),/시험앞기사|시험뒷기사/);
   assert.match(await page.locator('#driverPlannedGaps .rear').innerText(),/9003호/);
   assert.match(await page.locator('#driverPlannedGaps .front .headway-actual').innerText(),/관측[\s\S]*시간 수집 중/);
   assert.equal(await page.locator('#driverPlannedGaps .front .stop-number').innerText(),'2정류장');
-  assert.equal(await page.locator('#driverPlannedGaps .front .passenger-meter .filled').count(),3);
+  const load=page.locator('#driverPlannedGaps .front .headway-crowding');
+  assert.equal(await load.innerText(),'혼잡','grade is preserved without inferring a number of passengers');
+  assert.equal(await load.locator('.passenger-meter').count(),0);
+  await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].passengerCount=27;updateDriverLiveDashboard();});
+  assert.equal(await load.innerText(),'27명');
+  assert.deepEqual(await load.locator('.passenger-meter svg').evaluateAll(icons=>icons.map(i=>Number(i.dataset.fill))),[100,100,70,0,0]);
+  await check('passenger-count '+width+'x'+height);
+  assert(await load.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=n.closest('.headway-card').getBoundingClientRect().right+1));
+  await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].passengerCount=0;updateDriverLiveDashboard();});
+  assert.equal(await load.innerText(),'0명','unloading must invalidate the cached card');
+  await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].passengerCount=52;updateDriverLiveDashboard();});
+  assert.equal(await load.innerText(),'52명');
+  assert.equal(await load.locator('.passenger-meter svg[data-fill="100"]').count(),5);
   assert.equal(await page.locator('.driver-live-primary #driverRingPoints .orbit-point').count(),2);
   assert.equal(await page.locator('.driver-live-primary .quick-run-actions').count(),0);
   assert.equal(await page.locator('.driver-live-primary #roadSafetyEnable').count(),0);
   assert.equal(await page.locator('.driver-live-primary #driverLiveSafety').isVisible(),true);
   if(process.env.CONTACT_LAYOUT_OUTPUT){fs.mkdirSync(process.env.CONTACT_LAYOUT_OUTPUT,{recursive:true});await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/first-screen-'+width+'x'+height+'.png'});}
   await page.evaluate(()=>{liveFleet.positions.forEach(p=>p.recordedAt=new Date(Date.now()-90000).toISOString());liveFleet.crossCheck.fleet.forEach(p=>p.fetchedAt=Date.now()-90000);updateDriverLiveDashboard();});
+  assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerHTML(),/시험앞기사|시험뒷기사|가상후속/);
   assert.equal(await page.locator('.passenger-meter,.stop-number').count(),0);assert.equal(await page.locator('.route-peer.stale').count(),4);assert.match(await page.locator('#driverPlannedGaps .front .headway-reception').innerText(),/마지막 위치 90초 전/);assert.match(await page.locator('#driverPlannedGaps .front .headway-actual').innerText(),/미수신/);await check('stale '+width+'x'+height);
   // A feed outage must stay visible and must not turn old values into live data.
   await page.evaluate(()=>{liveFleet={route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사'},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사'}],positions:[],error:'합성 수신 중단'};lastDriverPosition.timestamp=Date.now()-120000;routeNavigationState=()=>({configured:false,reason:'위치·방향 확인 중'});updateDriverLiveDashboard();});
@@ -138,13 +159,15 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    renderSchedule(false);window.scrollTo(0,0);
    document.querySelector('#driverRoadSafety .road-safety-status').textContent='보호시설 인근 안내 · 제한속도 미확인 · 안내 음성은 설치본 업데이트 필요';Bus70Viewport.refresh(document,true);
   });
-  assert.equal(await page.locator('.orbit-point.depot .before>span').innerText(),'출발 10:00');
-  assert.equal(await page.locator('.orbit-point.depot .after>span').innerText(),'');
-  assert.equal(await page.locator('.orbit-point.turn .after>span').innerText(),'영업종료 다음날 00:10');
+  assert.equal(await page.locator('[data-phase=start] .k1-plan').innerText(),'예정 10:00');
+  assert.equal(await page.locator('#driverTripTimes [data-phase=turn]').count(),0);
+  assert.equal(await page.locator('[data-phase=end] .k1-phase').innerText(),'영업종료');
+  assert.equal(await page.locator('[data-phase=end] .k1-plan').innerText(),'예정 다음날 00:10');
   assert.match(await page.locator('#driverLiveState').innerText(),/상행 막차/);
   assert.match(await page.locator('#driverPlannedGaps .rear .headway-planned').innerText(),/상행 막차 · 뒷차 없음/);
   assert(await page.locator('.cockpit-target').evaluate(n=>n.hidden),'one-way service end time is not duplicated below the stop names');
-  assert.equal(await page.locator('.orbit-point.turn [data-journey-time="arrival"]').innerText(),'노선 위치 확인 중');
+  assert.equal(await page.locator('[data-phase=end] .k1-layer').innerText(),'예상 대기');
+  assert.equal(await page.locator('[data-phase=end] .k1-layer').getAttribute('title'),'노선 위치 확인 중');
   assert.match(await page.locator('#driverTripProgressValue').innerText(),/시험산업단지 방면/);
   assert.equal(await page.locator('#driverLiveSpeed .speed-unit').innerText(),'km/h');
   await contained('terminal '+width+'x'+height);
@@ -191,6 +214,8 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   // Before departure, no live location is invented; endpoint rows still fit.
   await page.evaluate(()=>{Bus70Notices.reset();lastSchedule.runLogs=[];lastSchedule.trips[0].startTime='10:30';lastDriverPosition=null;renderSchedule(false);window.scrollTo(0,0);});
   await check('waiting '+width+'x'+height);
+  assert.deepEqual(await page.locator('#driverTripTimes .k1-layer').allTextContents(),['','','']);
+  assert.equal(await page.locator('#driverTripTimes .k1-plan').count(),3);
   assert.match(await page.locator('#driverLiveSpeed').innerText(),/출발 대기/);
   // Boundary markers at the depot and turnaround must never sit under text.
   await page.evaluate(()=>{
@@ -217,6 +242,21 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   });
   assert.deepEqual(overflow,[],width+' overnight planned/actual text stays in its cell');
   if(process.env.CONTACT_LAYOUT_OUTPUT)await page.locator('.driver-live-secondary').screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/overnight-records-'+width+'.png'});
+  if(width===390){
+   // With automatic trip selection the last arrival must not be attributed to the next departure.
+   await page.evaluate(()=>{
+    const at=t=>new Date(Date.now()-t).toISOString();
+    lastSchedule.runLogs=[{date:'2099-01-08',sequence:1,trip:1,actualStart:at(600000),actualTurn:at(300000),actualEnd:at(2000)}];
+    followCurrentTrip=true;renderSchedule(false);
+   });
+   assert.equal(await page.locator('[data-phase=start] .k1-plan').innerText(),'예정 13:00');
+   assert.equal(await page.locator('[data-phase=start] .k1-layer').innerText(),'');
+   assert.match(await page.locator('[data-phase=previous]').innerText(),/1탕 도착[\s\S]*실제/);
+   await page.evaluate(()=>selectDriverTrip(0));
+   assert.equal(await page.locator('#driverTripTimes [data-kind=actual]').count(),3);
+   assert.equal(await page.locator('#driverTripTimes [data-phase=previous]').count(),0);
+   assert(await page.locator('#driverTripTimes').isVisible(),'completed trip keeps both times on screen');
+  }
   await page.evaluate(()=>showLoginScreen());assert.equal(await page.locator('body').evaluate(n=>n.classList.contains('live-first-screen')),false);
   assert(await page.locator('.app>.header').isVisible());assert.deepEqual(errors,[]);await page.close();
  }

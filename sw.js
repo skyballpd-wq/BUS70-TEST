@@ -1,6 +1,6 @@
 // BUS70 TEST: 정적 리소스만 캐시. 기사 개인정보 및 API 결과는 캐시하지 않음.
-const CACHE = "soshin-ops-static-v8927-dispatch-share-r1";
-const ASSETS = ["./manager-dispatch-share.js?v=8927", "./manager-time-photo.js?v=8924", "./manager-photo-panel.js?v=8924", "./manager-photo-panel.css?v=8924", "./manager-print.js?v=8923", "./driver-install.js?v=8925", "./device-status.js?v=8920", "./manager-gap-alerts.js?v=898", "./driver-journey.js?v=899", "./manager-live.js?v=8926", "./maintenance-board.js?v=895", "./maintenance-board.css?v=895", "./operations-notices.js?v=898", "./operations-notices.css?v=894", "./", "./index.html", "./manager-replacement.js?v=8821", "./mobile-compat.js?v=823", "./accident-report.js?v=821", "./accident-report.css?v=77", "./login-korean.js", "./driver-signup.js?v=881", "./driver-automation.js?v=8919", "./driver-recording.js?v=8913", "./driver-cockpit.js?v=8919", "./driver-headway.js?v=8918", "./driver-viewport.js?v=8913", "./driver-viewport.css?v=8918", "./road-safety.js?v=893", "./driver-outbox.js?v=896", "./driver-ledger.js?v=78", "./manager-ocr.js?v=11", "./manifest.webmanifest", "./icons/bus70-192.png", "./icons/bus70-512.png", "./icons/bus70-180.png", "./icons/mascot-0.png", "./icons/mascot-1.png", "./icons/mascot-2.png", "./icons/mascot-3.png"];
+const CACHE = "soshin-ops-static-v8928-live-contacts-r1";
+const ASSETS = ["./driver-times.js?v=8928", "./driver-times.css?v=8928", "./passenger-meter.js?v=8928", "./passenger-meter.css?v=8928", "./manager-live.css?v=8928", "./manager-dispatch-share.js?v=8927", "./manager-time-photo.js?v=8924", "./manager-photo-panel.js?v=8924", "./manager-photo-panel.css?v=8924", "./manager-print.js?v=8923", "./driver-install.js?v=8925", "./device-status.js?v=8920", "./manager-gap-alerts.js?v=898", "./driver-journey.js?v=899", "./manager-live.js?v=8928", "./maintenance-board.js?v=895", "./maintenance-board.css?v=895", "./operations-notices.js?v=898", "./operations-notices.css?v=894", "./", "./index.html", "./manager-replacement.js?v=8821", "./mobile-compat.js?v=823", "./accident-report.js?v=821", "./accident-report.css?v=77", "./login-korean.js", "./driver-signup.js?v=881", "./driver-automation.js?v=8919", "./driver-recording.js?v=8913", "./driver-cockpit.js?v=8928", "./driver-headway.js?v=8928", "./driver-viewport.js?v=8913", "./driver-viewport.css?v=8918", "./road-safety.js?v=893", "./driver-outbox.js?v=896", "./driver-ledger.js?v=78", "./manager-ocr.js?v=11", "./manifest.webmanifest", "./icons/bus70-192.png", "./icons/bus70-512.png", "./icons/bus70-180.png", "./icons/mascot-0.png", "./icons/mascot-1.png", "./icons/mascot-2.png", "./icons/mascot-3.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS.map(path=>path.startsWith("./manager-live.js?")?new Request(new URL(path,self.location.href),{cache:"reload"}):path))).then(() => self.skipWaiting()));
 });
@@ -11,7 +11,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
   // Previous pages still request the pre-office manager bundle. Only serve this release for that resource.
-  const live = new URL("./manager-live.js?v=8926",self.location.href);
+  const live = new URL("./manager-live.js?v=8928",self.location.href);
   if (url.pathname === live.pathname) {
     event.respondWith(caches.open(CACHE).then(async cache => {
       const hit = await cache.match(live.href);
