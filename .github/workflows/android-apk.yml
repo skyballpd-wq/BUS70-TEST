@@ -38,8 +38,47 @@ jobs:
           BUS70_KEY_ALIAS: ${{ secrets.BUS70_KEY_ALIAS }}
           BUS70_KEY_PASSWORD: ${{ secrets.BUS70_KEY_PASSWORD }}
         run: gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+      - name: Encrypt signed APK before upload
+        working-directory: android/app/build/outputs/apk/release
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/bus70-recipient.crt" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEGzCCAoOgAwIBAgIUfvoZYyc76Q3jNBbvQtAPoDYvWKkwDQYJKoZIhvcNAQEL
+          BQAwHTEbMBkGA1UEAwwSQlVTNzAgQVBLIGRlbGl2ZXJ5MB4XDTI2MTIyMjA4Mjkx
+          N1oXDTM2MTIxOTA4MjkxN1owHTEbMBkGA1UEAwwSQlVTNzAgQVBLIGRlbGl2ZXJ5
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAwYJt3TGwULsyCSRKJ2Yp
+          vrDBzO4Oj/u1ToqOHlGO/rybsvuMJ8gY4R/0+30nxJpuj0esIiKx40+WvZp7UECn
+          cEvueVpfVELGGwIOZGbG9KtZiMy3rNC/Y6FOe724G07GoL3BAxtRmW/ZItmD+9jz
+          ZSs+/W5lGrVNfvBpsMfswQZJRQeE983ySKQYIrz12XjUi/38QnA0f67LZPeOxynx
+          KJWati6gpkRajQO7I25VXfzUmJuTFc320D+ox3gglAlxAx/xE5zeO2JetZn0wQts
+          y/1sgatJRivGUSwn18zHhek5m0OUds9ghrwuasFZbojXo1HKv4jNfMWLbzI6aW/W
+          ZqHsFmiLBBN7bXBGaMvuZGDrM/2Er4b1g0oks+D+cFXT9btQCTVAW+X5C7woDiH9
+          UNpNTWMCG1LdvXOvs16/dTaDsUr3fxwFLSZuEqq/gk2lrL69flU2t0GgLA6mmLP6
+          2oUGBH0Z+MqcsswN7walvpVtNHLthztxH1gBDbP/pDt/AgMBAAGjUzBRMB0GA1Ud
+          DgQWBBSlfMWT+IQoZvS4yQwokzbYUM9D0DAfBgNVHSMEGDAWgBSlfMWT+IQoZvS4
+          yQwokzbYUM9D0DAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAG
+          DZ12A9YUsFUIKi3Su+MoiUDNcSq3jsLZ30verALNavrnJbakbIi7ASSaLO2U+TFL
+          Oy70E2bb7kHbQzDryFaotmYOCplN/jJ/df0vP5vuh60IcPhtDS2CaBqDrlslFZpJ
+          n1zOrT1puRoGZMYWDFJE/xNbhJWAP0MXGDmodL/ip9w6czraEvCmJkEM72kl334B
+          2i/GUy+Xy4R3KYdmPl+01EpWnDS1vn7x3i71nXPgNwoE297qhiMxqEOkj1PtyW2X
+          DtlyBfkGke14YbI43dpXTPGgSumD0ANE5/6UmCfsmmszxmNLHJfF2ZG41dWcM4Ih
+          Slod4db6GXFDvH56EWBPHfC0DIN+VoHVWdEFZsOtlNbh3GwC7m1UjOsFRRVSWlo1
+          oZ/3GWjXhwic8HI7VNxGL/xGkqZY0B+/0cvhiG2vrxB7eiNAI+YcfuyBUQ6ltm1e
+          TZLL740rNZf0Aizr3IrqN29eCOzuKivpbkvdvKJfAqKPGhD4UlWo6PemX9GG+to=
+          -----END CERTIFICATE-----
+          CERT
+          test -s app-release.apk
+          sha256sum app-release.apk
+          openssl cms -encrypt -binary -aes-256-gcm -in app-release.apk -outform DER \
+            -out "$RUNNER_TEMP/BUS70.apk.cms" "$RUNNER_TEMP/bus70-recipient.crt"
+          test -s "$RUNNER_TEMP/BUS70.apk.cms"
+          rm app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: BUS70-driver-fixed-signed-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: BUS70-driver-encrypted
+          path: ${{ runner.temp }}/BUS70.apk.cms
           if-no-files-found: error
+          retention-days: 7
