@@ -1,7 +1,8 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=require('playwright');
 const html=fs.readFileSync('index.html','utf8'),css=html.match(/<style>([\s\S]*?)<\/style>/)[1];
 const section=(a,b)=>html.slice(html.indexOf('  function '+a+'('),html.indexOf('  '+b));
-const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body class="driver-mode"><main id="root"></main>
+const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}${fs.readFileSync('tap-feedback.css','utf8')}</style><body class="driver-mode"><main id="root"></main>
+<script>${fs.readFileSync('tap-feedback.js','utf8')}</script>
 <script>${fs.readFileSync('driver-cockpit.js','utf8')}</script><script>
 let activeTripIndex=0,followCurrentTrip=true;const lastSchedule={trips:Array.from({length:7},(_,i)=>({trip:i+1}))};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -25,6 +26,14 @@ renderSchedule();
  const swipe=async(dx,dy)=>page.locator('.orbit-cockpit').evaluate((n,{dx,dy})=>{n.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',isPrimary:true,pointerId:1,clientX:200,clientY:200}));n.dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',isPrimary:true,pointerId:1,clientX:200+dx,clientY:200+dy}));},{dx,dy});
  await swipe(-90,5);assert.equal(await page.evaluate(()=>activeTripIndex),1);
  await swipe(5,90);assert.equal(await page.evaluate(()=>activeTripIndex),1,'vertical scrolling does not switch');
+ // Observe the first paint following a real trip change, even on a slow runner.
+ await page.evaluate(()=>{
+   window.leftovers=[];
+   document.addEventListener('click',()=>requestAnimationFrame(()=>{
+     leftovers.push(document.querySelectorAll('.bus70-tap-flash').length+
+       document.getAnimations().filter(a=>a.id==='bus70-tap-flash').length);
+   }),true);
+ });
  await page.locator('.trip-chip').nth(2).click();assert.equal(await page.evaluate(()=>followCurrentTrip),true,'tap current trip resumes following');
  await swipe(90,0);assert.equal(await page.evaluate(()=>activeTripIndex),1);assert.equal(await page.evaluate(()=>followCurrentTrip),false);
  const colors=await page.evaluate(()=>[8,1,0,null].map(speed=>Bus70Cockpit.movement({timestamp:Date.now(),coords:{speed,accuracy:5}},Date.now(),false).key));assert.deepEqual(colors,['moving','slow','stopped','unknown']);
@@ -42,6 +51,16 @@ renderSchedule();
   assert(await page.locator('.phrase-token').evaluateAll(nodes=>nodes.every(n=>{const r=document.createRange();r.selectNodeContents(n);return r.getClientRects().length<=1;})),'no phrase token splits across lines');
  }
  if(process.env.CONTACT_LAYOUT_OUTPUT)await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/field-phrases-'+width+'.png',fullPage:true});
+ // Closing a modal must not leave a highlight at its former coordinates.
+ await page.evaluate(()=>{
+   const panel=el('dialog'),close=el('button','닫기');
+   close.onclick=()=>panel.close();panel.append(close);document.body.append(panel);panel.showModal();
+ });
+ await page.locator('dialog button').press('Enter');
+ await page.waitForFunction(()=>leftovers.length===2);
+ assert.deepEqual(await page.evaluate(()=>leftovers),[0,0],'no floating feedback after a trip change or dialog close');
+ assert.equal(await page.locator('dialog').isVisible(),false);
+ assert.deepEqual(errors,[]);
  await page.close();
  }console.log('Phone-sized circular trip tabs, swipe/tap current following, N-stop partial arcs, motion colors and held arrow passed');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
