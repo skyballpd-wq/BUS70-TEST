@@ -106,3 +106,10 @@ test('office call notice is scoped to a waiting driver on the first Songnae depa
      ...['actualStart','actualEnd','actualTurn','actualControl','deadheadReturnedAt'].map(k=>({raw:{[k]:'recorded'}}))])
    assert.equal(mode(extra),'');
 });
+test('restored full trip wins over a stale one-way marker without changing time slots',()=>{
+ for(const serviceEndType of ['UPBOUND_LAST','RETURN_ONLY']){
+  const restored={...trip,trip:1,startPlace:'시험차고지',endPlace:'시험차고지',serviceEndType};
+  assert.deepEqual(display(restored).map(r=>r.label),['발차','회차','도착']);
+  assert.equal(cockpit.phases(restored,{}).at(-1).label,'도착');
+ }
+});

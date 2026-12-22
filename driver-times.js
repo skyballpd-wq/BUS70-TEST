@@ -17,7 +17,7 @@
     const hasTurn=Boolean(trip.turnTime||trip.turnPlace);
     return stages.filter(([key])=>key!=='turn'||hasTurn).map(([key,label,plan,stamp,actual])=>{
       const at=log[stamp],row={key,label,planned:planned(trip[plan]),kind:'empty',text:'',hint:''};
-      if(key==='end'&&(/^UPBOUND_/.test(trip.serviceEndType)||hasReturn(trip)))row.label='영업종료';
+      if(key==='end'&&(upboundOnly(trip)||hasReturn(trip)))row.label='영업종료';
       if(Number.isFinite(at)&&at>0){
         row.kind='actual';row.text='실제 '+clock(at,true);row.hint=raw[key+'RecordMode']||'기록 시각';
         row.at=at;return row;
@@ -39,6 +39,10 @@
       return row;
     });
   }
+  // The service type can survive a refresh that restores a complete round trip.
+  function upboundOnly(trip){
+    return !trip.turnTime&&!trip.turnPlace&&/^UPBOUND_/.test(trip.serviceEndType);
+  }
   function hasReturn(trip){
     return Boolean(trip.deadheadDestination&&trip.deadheadDestination!==(trip.serviceEndPlace||trip.endPlace));
   }
@@ -46,7 +50,7 @@
   // and a passenger-service endpoint is not a depot arrival.
   function serviceRows(rows,trip,raw,log,live,clock,{first=false,away=false,controlLabel='통과 기준'}={}){
     const start=trip.startPlace,end=trip.serviceEndPlace||trip.endPlace;
-    const inbound=trip.serviceEndType==='RETURN_ONLY',outbound=/^UPBOUND_/.test(trip.serviceEndType);
+    const inbound=!trip.turnTime&&!trip.turnPlace&&trip.serviceEndType==='RETURN_ONLY',outbound=upboundOnly(trip);
     const offsite=away||Boolean(start&&end&&start!==end);
     const firstLater=first&&Number(trip.trip)>1;
     const detail=Boolean(trip.controlPoint||hasReturn(trip));

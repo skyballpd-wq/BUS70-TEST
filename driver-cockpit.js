@@ -45,7 +45,7 @@
     }
     if(trip.controlPoint)rows.push({label:controlLabel(trip.controlPurpose),place:trip.controlPoint,planned:trip.controlTime,actual:log.actualControl,mode:log.controlRecordMode});
     const returning=trip.deadheadDestination&&trip.deadheadDestination!==trip.endPlace;
-    rows.push({label:returning||/^UPBOUND_/.test(trip.serviceEndType)?'영업 종료':'도착',place:trip.serviceEndPlace||trip.endPlace,planned:trip.endTime,actual:log.actualEnd,mode:log.endRecordMode});
+    rows.push({label:returning||(!trip.turnTime&&!trip.turnPlace&&/^UPBOUND_/.test(trip.serviceEndType))?'영업 종료':'도착',place:trip.serviceEndPlace||trip.endPlace,planned:trip.endTime,actual:log.actualEnd,mode:log.endRecordMode});
     if(returning)rows.push({label:'차고지 복귀',place:trip.deadheadDestination,planned:trip.returnTime||'',actual:log.deadheadReturnedAt,mode:log.returnRecordMode});
     return rows;
   }
