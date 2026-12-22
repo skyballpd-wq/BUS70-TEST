@@ -79,6 +79,23 @@ public class RouteMatcherTest {
         assertFalse(LocationFixPolicy.uploadDue(last+14999, last, 0, true, false));
         assertTrue(LocationFixPolicy.uploadDue(last+15000, last, 15000, true, false));
     }
+    @Test public void queuedStopAndReconnectStayInsideFreshnessWindow(){
+        long start = 100000, attempt = start, confirmed = start;
+        int sends = 0;
+        // One fix per second at a prolonged stop, failure at 30 s, then a successful retry.
+        boolean previousSuccess = true;
+        for(long t=start+1000; t<=start+120000; t+=1000){
+            if (LocationFixPolicy.uploadDue(t, attempt, 15000, true, previousSuccess)) {
+                assertTrue(t-attempt>=15000);
+                attempt=t;
+                previousSuccess=++sends!=1;
+                if(previousSuccess)confirmed=t;
+            }
+            assertTrue(t-confirmed<=45000);
+        }
+        assertEquals(4,sends,0);
+        assertEquals(start+105000,confirmed,0);
+    }
     @Test public void pendingRefreshNeverExtendsReferenceAge(){
         long fetched = 100000L;
         assertTrue(LocationFixPolicy.retainReference("GBIS_REFRESH_PENDING",true,fetched,fetched+60000));
