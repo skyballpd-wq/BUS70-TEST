@@ -3301,7 +3301,14 @@
     const host=document.getElementById('driverTripTimes');
     if(host&&typeof Bus70Times!=='undefined'){
       const rows=Bus70Times.model(context.trip,context.log,log,turnModel,model,live,input.now,(at,seconds)=>Bus70Journey.clock(at,date,seconds));
-      Bus70Times.render(host,rows,input.now,document.getElementById('driverArrivalEstimate')?.classList.contains('early-warning'));
+      const previous=live&&followCurrentTrip&&!context.log.actualStart&&!context.log.actualEnd&&lastSchedule.trips[context.index-1];
+      if(previous){
+        const end=actualMoment(date,runLogForTrip(lastSchedule,previous)?.actualEnd)?.getTime();
+        const receipt=Bus70Times.recentArrival(previous,end,input.now,(at,seconds)=>Bus70Journey.clock(at,date,seconds));
+        if(receipt)rows.push(receipt);
+      }
+      const identity=JSON.stringify([date,scope.route,scope.dispatchId,scope.vehicleId,scope.sequence]);
+      Bus70Times.render(host,rows,input.now,document.getElementById('driverArrivalEstimate')?.classList.contains('early-warning'),identity,context.trip.trip);
     }
     // Endpoint already owns these times. Keep only exceptional diagnostics below.
     const target=document.getElementById('driverLiveTarget')?.closest('.cockpit-target');if(target&&log.startAt&&!log.endAt&&(log.turnAt||!context.trip.turnPlace&&!context.trip.turnTime))target.hidden=true;

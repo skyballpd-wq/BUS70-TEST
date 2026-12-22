@@ -10,8 +10,8 @@
     ['end','도착','endTime','endAt','actualEnd']
   ];
   function planned(time){
-    const m=String(time||'').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?$/);
-    return m?(Number(m[1])*60+Number(m[2])<210?'다음날 ':'')+m[1].padStart(2,'0')+':'+m[2]:'—';
+    const m=String(time||'').trim().match(/^([0-3]?\d|4[0-7]):([0-5]\d)(?::[0-5]\d)?$/);
+    return m?(Number(m[1])>=24||Number(m[1])*60+Number(m[2])<210?'다음날 ':'')+String(Number(m[1])%24).padStart(2,'0')+':'+m[2]:'—';
   }
   function model(trip,raw,log,turn,journey,live,now,clock){
     const hasTurn=Boolean(trip.turnTime||trip.turnPlace);
@@ -39,12 +39,19 @@
       return row;
     });
   }
+  // Auto-follow can select the next trip on the very same frame as arrival.
+  function recentArrival(prior,at,now,clock){
+    if(!prior||!Number.isFinite(at)||at<=0||at>now||now-at>15000)return null;
+    return {key:'previous',label:prior.trip+'탕 도착',planned:planned(prior.endTime),kind:'actual',
+      at,text:'실제 '+clock(at,true),hint:'직전 탕 도착 기록',trip:prior.trip};
+  }
+  const highlighted=new Map();
   function create(doc){
     const host=doc.createElement('div');host.className='k1-times';host.id='driverTripTimes';
     host.setAttribute('role','group');host.setAttribute('aria-label','발차·회차·도착 예정 및 운행 시각');
     return host;
   }
-  function render(host,rows,now,emphasis=false){
+  function render(host,rows,now,emphasis=false,scope='',trip=''){
     if(!host)return;
     const doc=host.ownerDocument;
     const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;n.textContent=text;return n;};
@@ -69,12 +76,17 @@
       const highlight=newlyRecorded||(urgent&&layer.dataset.urgent!=='yes');
       layer.dataset.kind=row.kind;layer.dataset.urgent=urgent?'yes':'no';
       layer.title=row.hint;line.setAttribute('aria-label',[row.label,fixed,row.text].filter(Boolean).join(' · '));
-      if(highlight&&layer.animate){
+      const key=JSON.stringify([scope,row.trip??trip,row.key==='previous'?'end':row.key,row.at||'warning']);
+      if(highlight&&layer.animate&&(!scope||!highlighted.has(key))){
+        if(scope){
+          for(const [id,at] of highlighted)if(now-at>60000||now<at)highlighted.delete(id);
+          highlighted.set(key,now);
+        }
         const reduced=doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         const focus={backgroundColor:'#ffebc4',color:'#873009',transform:reduced?'none':'scale(1.10)'};
         layer.animate([{}, {...focus,offset:.12},{...focus,offset:.74},{}],{duration:2400,easing:'ease-in-out'});
       }
     }
   }
-  return {model,render,create,planned};
+  return {model,render,create,planned,recentArrival};
 });

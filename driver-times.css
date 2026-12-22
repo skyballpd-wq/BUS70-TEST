@@ -35,3 +35,4 @@
 @media(max-width:350px) and (max-height:600px){
  .driver-mode .driver-live-primary .ring-peer-label{padding-top:9px}
 }
+.k1-time[data-phase=previous]{border-top:2px solid white;background:#fff4e1;border-radius:0 0 7px 7px}

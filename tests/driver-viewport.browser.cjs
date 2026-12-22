@@ -242,6 +242,21 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   });
   assert.deepEqual(overflow,[],width+' overnight planned/actual text stays in its cell');
   if(process.env.CONTACT_LAYOUT_OUTPUT)await page.locator('.driver-live-secondary').screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/overnight-records-'+width+'.png'});
+  if(width===390){
+   // With automatic trip selection the last arrival must not be attributed to the next departure.
+   await page.evaluate(()=>{
+    const at=t=>new Date(Date.now()-t).toISOString();
+    lastSchedule.runLogs=[{date:'2099-01-08',sequence:1,trip:1,actualStart:at(600000),actualTurn:at(300000),actualEnd:at(2000)}];
+    followCurrentTrip=true;renderSchedule(false);
+   });
+   assert.equal(await page.locator('[data-phase=start] .k1-plan').innerText(),'예정 13:00');
+   assert.equal(await page.locator('[data-phase=start] .k1-layer').innerText(),'');
+   assert.match(await page.locator('[data-phase=previous]').innerText(),/1탕 도착[\s\S]*실제/);
+   await page.evaluate(()=>selectDriverTrip(0));
+   assert.equal(await page.locator('#driverTripTimes [data-kind=actual]').count(),3);
+   assert.equal(await page.locator('#driverTripTimes [data-phase=previous]').count(),0);
+   assert(await page.locator('#driverTripTimes').isVisible(),'completed trip keeps both times on screen');
+  }
   await page.evaluate(()=>showLoginScreen());assert.equal(await page.locator('body').evaluate(n=>n.classList.contains('live-first-screen')),false);
   assert(await page.locator('.app>.header').isVisible());assert.deepEqual(errors,[]);await page.close();
  }
