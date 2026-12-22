@@ -122,6 +122,7 @@
         dialog.close();
         release();
       }
+      dialog.classList.remove('release-ready');
       const ios = os === 'iOS';
       const home = ios && !!standalone();
       const href = ios && !role && storeLink(reviewedStoreLink);
@@ -148,6 +149,7 @@
 
     function describeRelease() {
       forgetLink();
+      dialog.classList.toggle('release-ready', !!latest);
       const title=byId('Title'), help=byId('Help');
       close.textContent=inApp?'나중에':'웹으로 계속';
       get.hidden=false; get.disabled=pending;
@@ -168,7 +170,7 @@
           help.textContent='지금은 업데이트할 필요가 없습니다.';
           close.textContent='닫기';
         } else {
-          title.textContent='앱 업데이트  v'+appVersion+' → '+target;
+          title.textContent='앱 업데이트 v'+appVersion+' → '+target;
           help.textContent='정차 후 브라우저에서 기사 로그인을 확인하고 설치 파일을 받으세요. 기존 앱을 지우지 말고 업데이트하세요.';
           external.href='https://pilot.sosin.win/#driver-install';
           external.hidden=false;

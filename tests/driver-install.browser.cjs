@@ -99,6 +99,17 @@ const {chromium, webkit} = require('playwright');
       const browserDownload=driverAndroid&&!s.native&&!s.offline&&!s.delayed&&!s.handoff;
       if(s.offered) {
         assert.equal(await dialog.evaluate(el=>el.matches(':modal')),false,'first guide leaves the dispatch screen usable');
+        if(driverAndroid&&!s.offline){
+          // A full-height live dashboard is normally ordered before the login bar.
+          // A new release must be visible without scrolling below that dashboard.
+          const order=await page.evaluate(()=>{
+            document.body.classList.add('live-first-screen');
+            const o=['driverInstallDialog','schedulePanel'].map(id=>Number(getComputedStyle(document.getElementById(id)).order));
+            document.body.classList.remove('live-first-screen');
+            return o;
+          });
+          assert.ok(order[0]<order[1],'show the nonmodal guide before the full-screen schedule');
+        }
         if(!s.native)assert.equal(await get.isVisible(),true);
         if(!s.native)assert.equal(await page.getByRole('button',{name:'웹으로 계속'}).isVisible(),true);
         if(s.ua==='iPhone'||s.touch) {
