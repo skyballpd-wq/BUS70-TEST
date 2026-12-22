@@ -913,6 +913,9 @@
   </style>
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8918">
+<link rel="stylesheet" href="./passenger-meter.css?v=8928">
+<link rel="stylesheet" href="./driver-times.css?v=8928">
+<link rel="stylesheet" href="./manager-live.css?v=8928">
 <link rel="stylesheet" href="./operations-notices.css?v=894">
 <link rel="stylesheet" href="./maintenance-board.css?v=895">
   <link rel="stylesheet" href="./manager-photo-panel.css?v=8924">
@@ -1428,7 +1431,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.27
+    소신여객 통합 운행관리 TEST · v89.28
   </footer>
 
 </div>
@@ -1448,11 +1451,13 @@
 <script src="./maintenance-board.js?v=895"></script>
 <script src="./driver-automation.js?v=8919"></script>
 <script src="./driver-recording.js?v=8913"></script>
-<script src="./driver-cockpit.js?v=8919"></script>
-<script src="./driver-headway.js?v=8918"></script>
+<script src="./passenger-meter.js?v=8928"></script>
+<script src="./driver-cockpit.js?v=8928"></script>
+<script src="./driver-headway.js?v=8928"></script>
 <script src="./driver-journey.js?v=899"></script>
+<script src="./driver-times.js?v=8928"></script>
 <script src="./manager-gap-alerts.js?v=898"></script>
-<script src="./manager-live.js?v=8926"></script>
+<script src="./manager-live.js?v=8928"></script>
 <script src="./driver-viewport.js?v=8913"></script>
 <script src="./road-safety.js?v=893"></script>
 <script src="./driver-outbox.js?v=896"></script>
@@ -1668,7 +1673,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.27";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.28";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -3279,13 +3284,13 @@
     const refreshed=document.getElementById("scheduleFreshness");if(refreshed&&scheduleRefreshedAt)refreshed.textContent=scheduleRefreshError||("일정 갱신 "+new Date(scheduleRefreshedAt).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour12:false,hour:"2-digit",minute:"2-digit"})+" · 자동 확인 중");
     const crossCheck=document.getElementById("driverCrossCheckStatus");if(crossCheck)crossCheck.textContent=displayLive?Bus70Recording.crossCheckLabel(liveFleet.crossCheck,Date.now()):"";
     const liveButton=document.getElementById("driverLiveLocationToggle");if(liveButton){liveButton.hidden=!displayLive||!(locationPermissionState==="denied"||nativeLocationEnabled===false);liveButton.textContent=locationPermissionState==="denied"?"위치 권한 설정":"휴대폰 위치 켜기";}
-    updateDriverTurnPoint(context,navigation,displayLive);
-    updateDriverJourneyPoints(context,navigation,displayLive);
+    const turnModel=updateDriverTurnPoint(context,navigation,displayLive);
+    updateDriverJourneyPoints(context,navigation,displayLive,turnModel);
     if(typeof Bus70Viewport!=="undefined")Bus70Viewport.refresh(document,displayLive&&!currentRole);
   }
 
   let journeyState={},journeyReceipts={},journeyReceiptOwner="";
-  function updateDriverJourneyPoints(context,navigation,live){
+  function updateDriverJourneyPoints(context,navigation,live,turnModel){
     if(!context||typeof Bus70Journey==='undefined')return;
     const date=document.getElementById('workDate').value,scope={...driverAssignmentBinding(lastSchedule),date,route:String(lastSchedule.route)};
     const log={startAt:actualMoment(date,context.log.actualStart)?.getTime(),turnAt:actualMoment(date,context.log.actualTurn)?.getTime(),endAt:actualMoment(date,context.log.actualEnd)?.getTime()};
@@ -3293,8 +3298,11 @@
     const totalMeters=stops.slice(1).reduce((sum,stop,i)=>sum+Bus70Automation.distance(stops[i],stop),0);
     const input={scope,trip:context.trip,log,now:Date.now(),nav:navigation,live,totalMeters,path,native:nativeArrivalEstimate,enabled:driverAlertSettings.enabled&&driverAlertSettings.voice};
     const model=Bus70Journey.update(journeyState,input);journeyState=model.state;
-    const value=model.arrival?'기록 '+Bus70Journey.clock(model.arrival,date,true):model.forecast?'예상 약 '+Bus70Journey.clock(model.forecast.at,date):model.reason;
-    for(const node of document.querySelectorAll('[data-journey-time]')){const departure=node.dataset.journeyTime==='departure';Bus70Cockpit.phraseText(node,departure?(model.departure?'기록 '+Bus70Journey.clock(model.departure,date,true):'기록 대기'):value);node.classList.toggle('recorded',Boolean(departure?model.departure:model.arrival));node.title=departure?(context.log.startRecordMode||'실제 출발 기록'):model.arrival?(context.log.endRecordMode||'실제 도착 기록'):model.forecast?model.forecast.basis+' · 참고 범위 '+Bus70Journey.clock(model.forecast.at,date)+'~'+Bus70Journey.clock(model.forecast.latest,date)+' · '+Bus70Journey.clock(model.forecast.observedAt,date,true)+' 갱신':model.reason;}
+    const host=document.getElementById('driverTripTimes');
+    if(host&&typeof Bus70Times!=='undefined'){
+      const rows=Bus70Times.model(context.trip,context.log,log,turnModel,model,live,input.now,(at,seconds)=>Bus70Journey.clock(at,date,seconds));
+      Bus70Times.render(host,rows,input.now,document.getElementById('driverArrivalEstimate')?.classList.contains('early-warning'));
+    }
     // Endpoint already owns these times. Keep only exceptional diagnostics below.
     const target=document.getElementById('driverLiveTarget')?.closest('.cockpit-target');if(target&&log.startAt&&!log.endAt&&(log.turnAt||!context.trip.turnPlace&&!context.trip.turnTime))target.hidden=true;
     if(hasAndroidBridge()||!live||document.hidden||!input.enabled||!roadSafetyAudioReady||!('speechSynthesis' in window)||speechSynthesis.speaking||speechSynthesis.pending||driverNoticePending)return;
@@ -3306,18 +3314,14 @@
   }
 
   function updateDriverTurnPoint(context,navigation,live){
-    const host=document.getElementById('driverTurnTimes');if(!host||!context)return;
-    const path=navigation.path||Bus70Automation.course(context.trip,lastSchedule.routeProfile?.stops||[]),model=Bus70Cockpit.turnPoint(context.trip,context.log,path,live?navigation:{},headwayState,Date.now(),Bus70Headway.pace(headwayState));if(!model)return;
-    const date=document.getElementById('workDate').value;
-    const clock=(value,seconds)=>{const d=new Date(value),day=new Date(d.getTime()+9*3600000).toISOString().slice(0,10);return (day>date?'다음날 ':'')+d.toLocaleTimeString('en-GB',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{})});};
-    const recorded=actualMoment(date,model.actual);
-    const values={planned:model.planned?displayTime(model.planned):'—',estimated:model.estimatedAt?'약 '+clock(model.estimatedAt,false)+(model.estimatedLatestAt?'~'+clock(model.estimatedLatestAt,false):''):model.reason,recorded:recorded?clock(recorded,true):model.actual?'확인 필요':'—'};
-    for(const key of Object.keys(values)){const node=host.querySelector('[data-point-time="'+key+'"]');if(node&&node.textContent!==values[key])node.textContent=values[key];}
-    host.classList.toggle('recorded',Boolean(model.actual));host.querySelector('.turn-estimated').hidden=Boolean(model.actual);
-    host.title=model.actual?'실제 회차 기록 · '+(context.log.turnRecordMode||'기록'):'예상은 최근 정류장 통과시간 기준이며 교통·정차 상황에 따라 달라집니다.';
+    const host=document.getElementById('driverTripTimes');if(!host||!context)return;
+    const path=navigation.path||Bus70Automation.course(context.trip,lastSchedule.routeProfile?.stops||[]);
+    const model=Bus70Cockpit.turnPoint(context.trip,context.log,path,live?navigation:{},headwayState,Date.now(),Bus70Headway.pace(headwayState));
+    if(!model)return;
     // The same planned turnaround time is already beside its named point.
     const target=document.getElementById('driverLiveTarget')?.closest('.cockpit-target');
     if(target&&context.log.actualStart&&!context.log.actualEnd&&/회차/.test(context.action||'')&&!navigation.turnPassed)target.hidden=true;
+    return model;
   }
 
   function liveMetric(label,value,id){const box=el("div",undefined,"driver-live-metric");box.append(el("span",label));const strong=el("strong",value);if(id)strong.id=id;box.append(strong);return box;}
@@ -3400,18 +3404,21 @@
     const path=Bus70Automation.course(context.trip,data.routeProfile?.stops||[]),plan=Bus70Cockpit.ringPlan(context.trip,path);
     const points=el("div",undefined,"orbit-route");points.id="driverRingPoints";
     const track=el("div",undefined,"orbit-track");track.append(ring);
+    const times=Bus70Times.create(document);
+    const liveTrip=isDisplayedTripLive(data);
+    if(!liveTrip)box.append(times);
     for(const [key,point] of [["depot",plan.depot],["turn",plan.turn]]){
-      const item=el("div",undefined,"orbit-point "+key),name=el("strong",point.shortName);name.title=point.name;name.setAttribute("aria-label",point.name);
-      if(key==='turn'&&(context.trip.turnPlace||context.trip.turnTime)){
-        item.classList.add('turn-reference');name.textContent=Bus70Cockpit.shortPoint(context.trip.turnPlace)||'회차 기준점';name.title=context.trip.turnPlace||'회차 기준점';name.setAttribute('aria-label',name.title);
-        const label=el('div',undefined,'turn-point-label');label.append(name,el('small','회차 기준'));
-        const times=el('div',undefined,'turn-point-times');times.id='driverTurnTimes';
-        for(const [field,title] of [['planned','예정'],['estimated','예상'],['recorded','기록']]){const cell=el('div',undefined,'turn-'+field),value=el('b','—');value.dataset.pointTime=field;cell.append(el('small',title),value);times.append(cell);}
-        item.append(label,times);if(path?.pivotIndex>=0&&path.stops[path.pivotIndex].name!==context.trip.turnPlace)label.append(el('small','방향전환 · '+Bus70Cockpit.shortPoint(path.stops[path.pivotIndex].name),'physical-turn'));
-      }else {
-        const before=el('div',undefined,'point-time before'),after=el('div',undefined,'point-time after');
-        for(const [cell,text] of [[before,point.before],[after,point.after]]){const planned=el('span'),label=String(text||'').replace(/\b(\d{1,2}):(\d{2})\b/g,(clock,h,m)=>Number(h)*60+Number(m)<210?'다음날 '+clock:clock);Bus70Cockpit.phraseText(planned,label);cell.append(planned);if(text&&/^(출발|도착|영업종료)/.test(text)){const value=el('b','—','journey-actual');value.dataset.journeyTime=/^출발/.test(text)?'departure':'arrival';cell.append(value);}}
-        item.append(before,name,after);
+      const item=el("div",undefined,"orbit-point k1-time-point "+key),name=el("strong",point.shortName);
+      name.title=point.name;name.setAttribute("aria-label",point.name);
+      if(key==='depot'){
+        if(liveTrip)item.append(times);
+        item.append(name);
+      }else if(context.trip.turnPlace||context.trip.turnTime){
+        name.textContent=Bus70Cockpit.shortPoint(context.trip.turnPlace)||'회차 기준점';name.title=context.trip.turnPlace||'회차 기준점';name.setAttribute('aria-label',name.title);
+        const label=el('div',undefined,'turn-point-label');label.append(name,el('small','회차 기준'));item.append(label);
+        if(path?.pivotIndex>=0&&path.stops[path.pivotIndex].name!==context.trip.turnPlace)label.append(el('small','방향전환 · '+Bus70Cockpit.shortPoint(path.stops[path.pivotIndex].name),'physical-turn'));
+      }else{
+        const label=el('div',undefined,'turn-point-label');label.append(name,el('small',plan.returningOnly?'출발지':context.trip.deadheadDestination?'영업종료':'도착지'));item.append(label);
       }
       points.append(item);if(key==="depot")points.append(track);
     }
@@ -4761,7 +4768,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.27'
+    native:hasAndroidBridge,version:'89.28'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
 (async()=>{const browser=await(process.env.BROWSER_ENGINE==='webkit'?webkit.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']}));try{
  for(const width of [360,1008]){const page=await browser.newPage({viewport:{width,height:720}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.clock.install({time:new Date('2099-01-08T11:00:00+09:00')});
- await page.setContent('<style>'+fs.readFileSync('driver-viewport.css','utf8')+'</style><div class="manager-tools"><div><select id="managerRoute"><option>ALL</option><option>5</option></select></div></div><section id="managerLivePanel"></section>');await page.addScriptTag({content:fs.readFileSync('manager-gap-alerts.js','utf8')});await page.addScriptTag({content:fs.readFileSync('manager-live.js','utf8')});
+ await page.setContent('<style>*{box-sizing:border-box}'+['driver-viewport.css','passenger-meter.css','manager-live.css'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+'</style><div class="manager-tools"><div><select id="managerRoute"><option>ALL</option><option>5</option></select></div></div><section id="managerLivePanel"></section>');await page.addScriptTag({content:fs.readFileSync('manager-gap-alerts.js','utf8')});await page.addScriptTag({content:fs.readFileSync('passenger-meter.js','utf8')});await page.addScriptTag({content:fs.readFileSync('manager-live.js','utf8')});
  await page.evaluate(()=>{
   window.calls=[];window.activeRoute='5';window.liveRole='MANAGER';window.deferred=null;
   window.makeData=route=>{const data={ok:true,available:true,route,date:'2099-01-08',fetchedAt:Date.now(),stops:Array.from({length:12},(_,i)=>({order:i+1,name:'합성 정류장 '+i,direction:i<6?'OUT':'BACK'})),vehicles:[1,3,6,8,9].map((order,i)=>({vehicleId:'SYN-'+i,vehicleNo:'시험00가900'+i,driverName:'합성기사'+i,sequence:i+1,matchedStopOrder:order,direction:order<=6?'OUT':'BACK'})),roster:[{vehicleId:'MISSING',vehicleNo:'시험00가9099'}]};
@@ -10,6 +10,10 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
     data.observationOnly=true;data.source='GYEONGGI_BUS_LOCATION_V2';data.roster=[];
     data.vehicles=data.vehicles.map(v=>({vehicleNo:v.vehicleNo.slice(-4),matchedStopOrder:v.matchedStopOrder,direction:v.direction}));
    }
+   if(!data.observationOnly)data.vehicles.forEach((v,i)=>{
+     v.driverId=route+'-DRIVER-'+i;v.passengerCount=i===0?27:i*10;
+     data.roster.push({vehicleId:v.vehicleId,driverId:v.driverId,sequence:v.sequence,vehicleNo:v.vehicleNo});
+   });
    return data;
   };
   Bus70ManagerLive.init({compose:draft=>window.lastDraft=draft,session:()=>({token:'SYN',driverId:'SYN',role:liveRole}),context:()=>({route:activeRoute,date:'2099-01-08',today:'2099-01-08',routes:['5','23','70']}),api:async body=>{
@@ -44,6 +48,16 @@ const assert=require('node:assert/strict'),fs=require('fs'),{chromium,webkit}=re
  await page.evaluate(()=>window.noticeDrafts=[]);await page.evaluate(()=>{Bus70ManagerLive.close(true);});
  await page.evaluate(()=>{activeRoute='ALL';Bus70ManagerLive.open();});await page.waitForFunction(()=>document.querySelectorAll('.manager-live-route').length===4&&document.querySelectorAll('.manager-live-track li').length===20);
  assert.equal(await page.locator('.route-snapshot').count(),4);
+ assert.equal(await page.locator('.k1-vehicle').count(),20);
+ assert.equal(await page.locator('.k1-vehicle button.k1-driver').count(),15);
+ const five=page.locator('.k1-list[data-route="5"]');
+ assert.equal(await five.locator('.bus70-people svg').count(),25);
+ assert.equal(await five.locator('svg[data-fill="70"]').count(),1);
+ await five.locator('.k1-driver').first().click();
+ assert(await page.locator('.k1-contact').isVisible());
+ assert(await page.locator('.k1-publish').isHidden());
+ await page.locator('.k1-close').click();
+ assert.equal(await page.locator('.k1-list[data-route="75"] button').count(),0);
  assert.equal(await page.locator('.route-strip').count(),8);
  assert.equal(await page.locator('.route-pair').count(),20);
  assert.equal(await page.locator('.stop-dot').count(),48);

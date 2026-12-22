@@ -1,0 +1,32 @@
+.orbit-route>.orbit-point.depot.k1-time-point,.orbit-route>.orbit-point.turn.k1-time-point{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;width:100%;min-width:0}
+.k1-times{width:100%;font:650 14px/1.32 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#133d64;background:#edf4fa;border-radius:7px}
+.k1-time{display:grid;grid-template-columns:minmax(0,20fr) minmax(0,35fr) minmax(0,45fr);width:100%;align-items:center;text-align:center;min-width:0}
+.k1-time+.k1-time{border-top:1px solid #cfdeec}
+.k1-time>b{min-width:0;word-break:keep-all;overflow-wrap:anywhere;padding:1px 0}
+.k1-time .k1-layer{color:#456078;font-weight:600;transform-origin:center right;border-radius:5px}
+.k1-time .k1-layer[data-kind=estimate]{color:#007462;font-weight:800}
+.k1-time .k1-layer[data-kind=actual]{color:#b32019;font-weight:850}
+.k1-time .k1-layer:is([data-kind=missing],[data-urgent=yes]){color:#973100;background:#ffe7c8}
+.k1-time .k1-layer[data-kind=waiting]{font-weight:550;font-size:.88em}
+.k1-time .k1-plan{color:#193f68}
+.k1-time .k1-phase{color:#345677;font-size:.91em}
+#driverLiveDashboard>.k1-times{margin:8px auto;max-width:440px}
+#driverRingPoints .k1-time-point strong{line-height:1.25}
+@media(max-width:389px),(max-height:680px){.k1-times{font-size:12px;line-height:1.25}.k1-time>b{padding:0}}
+@media(max-height:520px) and (min-width:560px){.k1-times{font-size:12px}}
+@media(min-width:400px) and (min-height:770px){.k1-times{font-size:15px}}
+.headway-card .headway-peer2{display:block;line-height:1.2;font-size:10px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-align:left}
+@media(min-width:380px){.headway-card .headway-peer2{font-size:11px}}
+@media(max-height:680px) and (max-width:559px){
+ .driver-mode .driver-live-primary .planned-gaps>.headway-card{gap:1px;padding:2px 4px}
+ .driver-live-primary .headway-card .headway-meta{gap:1px;flex-wrap:wrap}
+ .driver-live-primary .headway-card .headway-meta .stop-number{font-size:13px}
+ .driver-live-primary .headway-card .headway-meta .headway-crowding{font-size:10px}
+ .driver-live-primary .headway-card .headway-meta .bus70-people>svg{width:6px;height:12px}
+ .driver-live-primary .headway-card .headway-meta .bus70-people{gap:0}
+ .driver-live-primary .headway-card .headway-title{font-size:11px}
+ .driver-live-primary .headway-card .headway-identity{font-size:11px}
+ .driver-live-primary .headway-card .headway-basis{line-height:1.18}
+ .driver-live-primary .driver-scroll-hint{display:none}
+ .driver-live-primary{gap:1px}
+}

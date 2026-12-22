@@ -48,6 +48,7 @@
   const panel=()=>root.document.getElementById('managerLivePanel');
   const signedIn=()=>allowed()&&identity===JSON.stringify(session());
   function resetView(){
+    dismiss();
     ++epoch;busy=false;alerts.clear();data.clear();errors.clear();retry.clear();
     if(speaking){root.speechSynthesis?.cancel();speaking=null;}
     resize?.disconnect();panel()?.replaceChildren();
@@ -86,12 +87,163 @@
   }
   function preference(route){try{return policy.settings(preferences[route]);}catch(ignore){return policy.settings();}}
   function preferenceKey(){return 'bus70-manager-gap-settings-'+session().driverId;}
+  const numberOf=v=>String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'미상';
+  const dirName=d=>({OUT:'상행',BACK:'하행',UP:'상행',DOWN:'하행'}[d]||String(d));
+  const button=(title,cls,fn)=>{
+    const b=node('button',title,cls);b.type='button';b.onclick=fn;return b;
+  };
+  // A plate or a name is for display only. A changing assignment invalidates the dialog.
+  function targetFor(value,v,now){
+    if(!value?.available||value.error||value.observationOnly||!v?.vehicleId||!v.driverId||
+       !v.driverName||!v.vehicleNo||v.positionDisagreement||v.fresh===false||
+       !Number.isFinite(Number(v.sequence))||Number(v.sequence)<1)return null;
+    const age=now-Number(value.fetchedAt),sampleAge=now-Number(v.fetchedAt??value.fetchedAt);
+    if(!(age>=0&&age<=60000&&sampleAge>=0&&sampleAge<=60000))return null;
+    const vehicles=value.vehicles||[],matches=(value.roster||[]).filter(r=>r.vehicleId===v.vehicleId);
+    if(vehicles.filter(o=>o.vehicleId===v.vehicleId||o.driverId===v.driverId).length!==1||
+       !vehicles.includes(v)||matches.length!==1||matches[0].driverId!==v.driverId||
+       (matches[0].sequence!=null&&Number(matches[0].sequence)!==Number(v.sequence)))return null;
+    return {date:value.date,route:value.route,vehicleId:v.vehicleId,vehicleNo:v.vehicleNo,
+      driverId:v.driverId,driverName:v.driverName,sequence:Number(v.sequence)};
+  }
+  function assignmentMatches(t,directory){
+    if(!directory?.ok||!t||directory.date!==t.date||!Array.isArray(directory.drivers))return false;
+    const pairs=directory.drivers.flatMap(d=>(d.assignments||[]).filter(a=>a.vehicleId===t.vehicleId).map(a=>({d,a})));
+    return pairs.length===1&&pairs[0].d.id===t.driverId&&pairs[0].d.name===t.driverName&&
+      String(pairs[0].a.route)===t.route&&Number(pairs[0].a.sequence)===t.sequence;
+  }
+  function currentTarget(t){
+    if(!t||!signedIn()||!scope||!routes().includes(t.route)||observation(t.route)||
+       cfg.context().date!==t.date||cfg.context().today!==t.date)return false;
+    const value=data.get(t.route),v=value?.vehicles?.find(o=>o.vehicleId===t.vehicleId);
+    return JSON.stringify(targetFor(value,v,Date.now()))===JSON.stringify(t);
+  }
+  let contact=null;
+  function dismiss(){
+    const dialog=contact?.dialog;contact=null;
+    if(dialog){if(dialog.open)dialog.close();dialog.remove();}
+  }
+  function openContact(t){
+    if(!currentTarget(t))return;
+    dismiss();
+    const dialog=node('dialog',undefined,'k1-contact');
+    const titleId='liveContactName',heading=node('h3',numberOf(t)+'호 · '+t.driverName+' 기사');
+    heading.id=titleId;dialog.setAttribute('aria-labelledby',titleId);
+    const close=button('닫기','k1-close',dismiss),head=node('div',undefined,'k1-inline');
+    head.append(heading,close);
+    const summary=t.route+'번 '+t.sequence+'순차 · '+numberOf(t)+'호 · '+t.driverName+' 기사 1명';
+    const label=node('label','제목'),subject=node('input'),textLabel=node('label','내용'),body=node('textarea');
+    subject.maxLength=60;body.maxLength=500;body.rows=4;subject.autocomplete=body.autocomplete='off';
+    label.append(subject);textLabel.append(body);
+    const preview=node('div',undefined,'k1-preview'),check=node('input'),approval=node('label','', 'k1-approval');
+    check.type='checkbox';approval.append(check,node('span','대상 1명과 내용을 확인했습니다.'));
+    const status=node('p','','k1-status');status.setAttribute('role','status');
+    const modes=node('div',undefined,'k1-inline'),review=button('대상·내용 미리보기','k1-review',()=>submit(false));
+    const send=button('개별 공지 보내기','k1-publish',()=>submit(true));
+    let revision='',locked=false,done=false,invalid=false;
+    const callback=button('연락 요청','',()=>setMode(true)),notice=button('개별 공지','',()=>setMode(false));
+    modes.append(callback,notice);
+    function state(){
+      const disabled=locked||done||invalid;
+      for(const el of [subject,body,callback,notice,review,check])el.disabled=disabled;
+      review.hidden=done;approval.hidden=send.hidden=!revision||done||invalid;
+      send.disabled=disabled||!revision||!check.checked;
+    }
+    function clear(){revision='';check.checked=false;preview.replaceChildren();status.textContent='';state();}
+    function setMode(request){
+      if(locked||done||invalid)return;
+      callback.setAttribute('aria-pressed',String(request));notice.setAttribute('aria-pressed',String(!request));
+      subject.value=request?'영업소 연락 요청':'';
+      body.value=request?'운행 중에는 조작하지 마시고, 운행을 마치고 안전하게 주차한 뒤 영업소로 연락해 주세요.':'';
+      clear();
+    }
+    function expire(){
+      if(done||invalid)return;
+      invalid=true;clear();status.textContent='위치·배차 또는 관제 권한이 변경되었습니다. 닫고 차량을 다시 선택하세요.';
+    }
+    const active=()=>contact?.dialog===dialog&&!invalid&&currentTarget(t);
+    function request(operation,params={}){
+      return cfg.api({action:'managerAccountUpsert',operation,token:session().token,...params});
+    }
+    async function submit(publish){
+      if(done||locked||invalid||(publish&&(!revision||!check.checked)))return;
+      if(!active())return expire();
+      const payload={date:t.date,route:t.route,driverId:t.driverId,audience:'DRIVER',priority:'NORMAL',minutes:60,
+        title:subject.value.trim(),message:body.value.trim()};
+      if(!payload.title||!payload.message){status.textContent='제목과 내용을 입력해 주세요.';return;}
+      locked=true;state();status.textContent='현재 권한과 배차 확인 중…';
+      let attempted=false;
+      try{
+        const auth=await request('managerRouteLive',{route:'ALL',date:t.date,scopeOnly:true});
+        if(!active()||!validScope(auth)||!liveRoutes(auth,office,'ALL').includes(t.route)||auth.observations.includes(t.route))return expire();
+        const directory=await request('noticeManagerLoad');
+        if(!active()||!assignmentMatches(t,directory))return expire();
+        if(!publish){
+          const result=await request('noticePreview',payload);
+          if(!active()||!result?.ok||!result.revision||result.targets?.length!==1||
+            !assignmentMatches(t,{ok:true,date:result.date,drivers:result.targets}))return expire();
+          revision=result.revision;check.checked=false;
+          preview.replaceChildren(node('b',summary),node('p',payload.title+'\n'+payload.message));
+          status.textContent='아직 보내지 않았습니다.';
+        }else{
+          const requestId='NOTICE-'+root.crypto.randomUUID();
+          attempted=true;
+          const result=await request('noticePublish',{...payload,revision,confirmed:true,requestId});
+          if(contact?.dialog!==dialog)return;
+          if(result?.ok&&result.id===requestId&&(result.count===1||result.replayed)){
+            done=true;status.textContent=cfg.simulation?'가상 발송 완료 · 실제 전송 없음':'개별 공지 저장 완료 · 기사 공지 메뉴에서 수신 및 확인 상태를 조회하세요.';
+          }else if(result?.error==='AUDIENCE_CHANGED')expire();
+          else throw Error('Check delivery');
+        }
+      }catch(error){
+        if(contact?.dialog!==dialog)return;
+        if(attempted){done=true;status.textContent='결과 미확인 · 재전송 전에 기사 공지 내역을 확인하세요.';}
+        else{clear();status.textContent='배차 확인에 실패했습니다. 연결 상태를 확인하세요.';}
+      }finally{locked=false;state();}
+    }
+    contact={dialog,target:t,expire};
+    dialog.oncancel=()=>dismiss();
+    check.onchange=state;subject.oninput=body.oninput=clear;
+    dialog.append(head,node('p',t.route+'번 · '+t.sequence+'순차 · '+t.date),modes,
+      node('p','앱 내부 공지 · 1시간 유효(운행일 종료 시 만료) · 정차 후 확인','k1-note'),
+      label,textLabel,review,preview,approval,send,status);
+    setMode(true);panel().append(dialog);dialog.showModal();
+  }
+  function fleetList(route,m){
+    const list=node('div',undefined,'k1-list'),value=data.get(route);
+    list.dataset.route=route;
+    for(const leg of m.legs){
+      if(!leg.groups.length)continue;
+      list.append(node('div',dirName(leg.direction)+'  ·  '+leg.end+' 방면','k1-direction'));
+      for(const g of leg.groups)for(const v of g.buses){
+        const t=observation(route)?null:targetFor(value,v,Date.now());
+        const row=node('div',undefined,'k1-vehicle'),info=node('div',undefined,'k1-identity');
+        const plate=numberOf(v)+'호',name=observation(route)?'':v.driverName||'기사 미확인';
+        const make=(text,cls)=>t?button(text,cls,()=>openContact(t)):node('span',text,cls);
+        const bus=make(plate,'k1-plate');
+        bus.title=String(v.vehicleNo||'')+(t?' · 연락 요청 또는 개별 공지':'');
+        if(t)bus.k1Key='plate'+JSON.stringify(t);
+        info.append(bus);
+        if(name){const driver=make(name,'k1-driver');if(t)driver.k1Key='name'+JSON.stringify(t);info.append(driver);}
+        if(!observation(route)&&v.sequence)info.append(node('small',v.sequence+'순차'));
+        if(!t&&!observation(route))info.title='현재 배차를 확인할 수 없어 연락할 수 없습니다.';
+        if(root.Bus70PassengerMeter)info.append(root.Bus70PassengerMeter.render(root.document,v,Date.now(),value.fetchedAt));
+        const pos=node('div',undefined,'k1-position');
+        pos.append(node('span',g.stop.order+' · '+g.stop.name));
+        const msg=g.sameStop?'동일 정류장':g.gap===null?'간격 대기':'앞 '+g.gap+'정류장'+(g.minutes===null?'':' · 약 '+g.minutes+'분');
+        pos.append(node('span',msg,'k1-space'+(indicator(g,preference(route))?' k1-tight':'')));
+        row.append(info,pos);list.append(row);
+      }
+    }
+    return list;
+  }
+
   function controls(host){
     if(host.querySelector('.manager-live-data'))return;
     host.replaceChildren(node('h2',officeLabel(office)+' · '+(choice==='ALL'?'전체 차량 간격':choice+'번 차량 간격')));
     host.append(node('p','오늘 운행 차량을 45초마다 조회합니다. 차량 전용 노선은 배차·기사 정보가 표시되지 않습니다.','manager-live-meta'));
-    host.append(node('p','점 하나는 정류장 하나입니다. 차량번호 옆 숫자는 앞차까지의 정류장 수입니다. 노선을 누르면 상세 위치가 열립니다.','manager-live-meta'));
-    if(routes().includes('75'))host.append(observationLink());
+    host.append(node('p','점 하나가 정류장 하나입니다. 차량번호 또는 기사명을 누르면 연락을 요청하거나 개별 공지를 작성할 수 있습니다. 사람 한 명은 10명입니다. 등급만 수신하면 인원은 표시하지 않습니다.','manager-live-meta'));
+    if(!cfg.simulation&&routes().includes('75'))host.append(observationLink());
     if(office==='미지정'||(office==='ALL'&&scope.offices.some(o=>o.name==='미지정'&&o.routes.length)))host.append(node('p','소속 확인 필요로 표시된 노선은 마스터만 조회할 수 있습니다.','manager-live-meta'));
     const tools=node('div',undefined,'inline-actions'),refresh=node('button','새로고침'),audio=node('button','경고 음성 켜기');refresh.type=audio.type='button';refresh.onclick=()=>{if(!busy){retry.clear();poll();}};
     audio.onclick=()=>{voice=!voice;audio.textContent=voice?'경고 음성 끄기':'경고 음성 켜기';if(!voice&&speaking){root.speechSynthesis?.cancel();speaking=null;}if(voice)announce();};tools.append(refresh,audio);host.append(tools);
@@ -131,7 +283,7 @@
     return p.maxMinutes&&g.minutes!==null&&g.minutes>=p.maxMinutes?'벌어짐':'';
   }
   // Positions use the stop occurrence in this direction, never the stop name.
-  function stopLine(leg,pref){
+  function stopLine(leg,pref,route){
     const line=node('span',undefined,'stop-line');
     const percent=i=>leg.stops.length===1?50:100*i/(leg.stops.length-1);
     const at=new Map(leg.groups.map(g=>[g.index,g]));
@@ -147,13 +299,16 @@
       }
       for(const v of group.buses){
         const plate=String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'미상';
-        const badge=node('span',undefined,'route-pair'+(kind?' flagged':''));
+        const t=observation(route)?null:targetFor(data.get(route),v,Date.now());
+        const cls='route-pair'+(kind?' flagged':'');
+        const badge=t?button(undefined,cls,()=>openContact(t)):node('span',undefined,cls);
+        if(t)badge.k1Key='strip'+JSON.stringify(t);
         badge.dataset.x=String(x);
         const text=group.sameStop?'동일':group.gap===null?'':String(group.gap);
         badge.append(node('b',plate,'route-bus'));
         if(text)badge.append(node('span',text,'gap-tag'));
         badge.title=plate+'호 · '+st.name+(group.sameStop?' · 같은 정류장':group.gap===null?'':' · 앞차까지 '+group.gap+'정류장 '+kind);
-        badge.setAttribute('aria-label',badge.title);
+        badge.setAttribute('aria-label',badge.title+(t?' · '+t.driverName+' 기사 연락·공지':''));
         const stem=node('span',undefined,'stop-stem');stem.style.left=x+'%';
         line.append(stem,badge);
       }
@@ -177,12 +332,13 @@
   }
   let resize;
   function overview(body,route,m,box){
-    const tile=node('button',undefined,'route-snapshot'),pref=preference(route);
-    tile.type='button';
-    tile.onclick=()=>{box.scrollIntoView({block:'start'});box.focus({preventScroll:true})};
+    const tile=node('article',undefined,'route-snapshot'),pref=preference(route);
+    const jump=button('상세 보기','k1-jump',()=>{box.scrollIntoView({block:'start'});box.focus({preventScroll:true});});
+    jump.k1Key='jump'+route;tile.dataset.route=route;tile.setAttribute('aria-label',route+'번 관제');
     const groups=m?.legs.flatMap(l=>l.groups)||[];
     const counts=['좁음','벌어짐'].map(k=>groups.filter(g=>indicator(g,pref)===k).length);
     tile.append(node('strong',route+'번'),node('span',!m?(errors.get(route)||'조회 중'):!m.fresh?'간격 미수신':m.count+'대 · '+m.age+'초 전'));
+    tile.append(jump);
     if(scope.role==='MASTER')tile.append(node('span',officeLabel(ownerOf(route))));
     if(observation(route))tile.append(node('span','경기버스정보 · 차량 전용'));
     if(m?.fresh){
@@ -192,10 +348,11 @@
       for(const leg of m.legs){
         const strip=node('span',undefined,'route-strip');
         strip.append(node('span',leg.start+' → '+leg.end+'　·　'+leg.stops.length+'개 정류장','route-bound'));
-        strip.append(stopLine(leg,pref));
+        strip.append(stopLine(leg,pref,route));
         if(!leg.groups.length)strip.append(node('span','위치 수신 차량 없음'));
         tile.append(strip);
       }
+      tile.append(fleetList(route,m));
     }
     body.append(tile);
   }
@@ -204,11 +361,16 @@
     if(!signedIn()){close();return;}
     if(!scope)return;
     resize?.disconnect();
-    controls(host);const c=cfg.context(),body=host.querySelector('.manager-live-data');body.replaceChildren();
+    controls(host);const c=cfg.context(),body=host.querySelector('.manager-live-data');
+    if(contact&&!currentTarget(contact.target))contact.expire();
+    const scroll=new Map(Array.from(body.querySelectorAll('.k1-list'),n=>[n.dataset.route,n.scrollTop]));
+    const focus=root.document.activeElement,previous=focus&&body.contains(focus)?focus:null;
+    const priorKey=previous?.k1Key;
+    body.replaceChildren();
     if(!routes().length){body.append(node('p','이 영업소에 확정된 관리 노선이 없습니다.'));return;}
     if(c.date!==c.today){body.append(node('p','오늘 날짜를 선택하면 전체 운행 차량 위치를 확인할 수 있습니다.'));return;}
     const deck=node('div',undefined,'route-deck');
-    deck.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,455px),1fr))';
+    deck.classList.add('k1-deck');
     const current=routes(),fresh=current.map(r=>data.get(r)).filter(v=>v&&model(v,Date.now()).fresh);
     const total=fresh.reduce((sum,v)=>sum+(v.vehicles||[]).length,0);
     body.append(node('p','위치 수신 '+fresh.length+' / '+current.length+'개 노선 · '+(fresh.length?total+'대 표시':'조회 대기')+' · 미수신 노선은 합계에서 제외','manager-live-meta'),deck);
@@ -224,7 +386,14 @@
       if(m.fresh&&!observation(route))renderAlerts(box,route,true);const legs=node('div',undefined,'manager-live-legs');
       for(const leg of m.legs){const area=node('div');area.append(node('h4',leg.start+' → '+leg.end));const list=node('ol',undefined,'manager-live-track');
         for(const g of leg.groups){const row=node('li');row.append(node('strong',g.stop.name));
-          for(const v of g.buses){row.append(node('span',(String(v.vehicleNo||'').match(/\d{4}$/)?.[0]||'번호 미확인')+'호'+(observation(route)?'':' · '+(v.sequence?v.sequence+'순차 · ':'')+(v.driverName||'기사 확인 중'))));}
+          for(const v of g.buses){
+            const t=m.fresh&&!observation(route)?targetFor(value,v,Date.now()):null;
+            const caption=numberOf(v)+'호'+(observation(route)?'':' · '+(v.sequence?v.sequence+'순차 · ':'')+(v.driverName||'기사 확인 중'));
+            const carrier=t?button(caption,'k1-route-contact',()=>openContact(t)):node('span',caption);
+            if(t)carrier.k1Key='detail'+JSON.stringify(t);
+            row.append(carrier);
+            if(m.fresh&&root.Bus70PassengerMeter)row.append(root.Bus70PassengerMeter.render(root.document,v,Date.now(),value.fetchedAt));
+          }
           let gap=!m.fresh?'이전 위치 · 간격 표시 중지':g.sameStop?'같은 정류장 · 앞뒤 순서 확인 중':g.gap===null?'앞쪽 간격 확인 대기':'앞쪽 '+g.gap+'정류장 · '+(g.minutes===null?'통과시각 관측 중':'관측 약 '+g.minutes+'분');
           row.append(node('small',gap,'manager-live-gap'+(indicator(g,preference(route))?' close':'')));list.append(row);
         }
@@ -236,6 +405,8 @@
     }
     if(!resize&&root.ResizeObserver)resize=new root.ResizeObserver(entries=>entries.forEach(e=>pack(e.target)));
     deck.querySelectorAll('.stop-line').forEach(line=>{pack(line);resize?.observe(line)});
+    for(const list of deck.querySelectorAll('.k1-list'))list.scrollTop=scroll.get(list.dataset.route)||0;
+    if(priorKey)Array.from(body.querySelectorAll('button')).find(el=>el.k1Key===priorKey)?.focus({preventScroll:true});
     announce();
   }
   async function poll(){
@@ -314,5 +485,5 @@
     return poll();
   }
   function init(config){cfg=config;root.document.addEventListener('visibilitychange',()=>{if(root.document.hidden){alerts.clear();if(speaking){root.speechSynthesis?.cancel();speaking=null;}}else{render();poll();}});}
-  return {model,init,open,close,poll,liveRoutes,valid75:validObservation,validScope};
+  return {model,init,open,close,poll,liveRoutes,valid75:validObservation,validScope,targetFor,assignmentMatches};
 });
