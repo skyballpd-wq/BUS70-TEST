@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=require('playwright');
 (async()=>{
  const browser=await(process.env.BROWSER_ENGINE==='webkit'?webkit.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']}));
- try{for(const [width,height] of [[320,568],[360,640],[390,664],[412,780],[432,900],[844,390],[1008,392]]){
+ try{for(const [width,height] of [[320,568],[360,640],[390,664],[412,780],[432,900],[844,390],[1008,392],[1366,900]]){
   const page=await browser.newPage({viewport:{width,height},serviceWorkers:'block'}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.clock.install({time:new Date('2099-01-08T10:10:00+09:00')});
@@ -22,7 +22,20 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    followCurrentTrip=true;activeTripIndex=0;locationTrackingActive=true;locationPermissionState='granted';nativeLocationEnabled=true;operationDataLoaded=true;
    lastDriverPosition={timestamp:Date.now(),coords:{latitude:37.010,longitude:127,accuracy:2,speed:7}};
    cockpitWeather={available:true,temperature:12.3,condition:'맑음',windMps:2.1,observedAt:new Date(Date.now()).toISOString()};
-   liveFleet={route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사',peerNameVerified:true,peerSide:'front',peerRank:1,peerNameUntil:Date.now()+45000,peerStopOrder:13},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사',peerNameVerified:true,peerSide:'rear',peerRank:1,peerNameUntil:Date.now()+45000,peerStopOrder:10},{sequence:4,vehicleId:'TEST-PEER-3',vehicleNo:'시험00가9004',driverName:'가상후속',peerNameVerified:true,peerSide:'front',peerRank:2,peerNameUntil:Date.now()+45000,peerStopOrder:16}],positions:[7,9,12,15].map((i,n)=>({route:'5',date:'2099-01-08',vehicleId:'TEST-PEER-'+n,running:true,matchedStopOrder:i+1,recordedAt:new Date(Date.now()).toISOString(),accuracyM:3})),crossCheck:{available:true,fleet:[7,9,12,15].map((i,n)=>({source:'GYEONGGI_BUS_LOCATION_V2',positionBasis:'PROVIDER_STOP_REFERENCE',vehicleId:'TEST-PEER-'+n,route:'5',date:'2099-01-08',matchedStopOrder:i+1,stateCd:1,crowded:n+1,fetchedAt:Date.now()}))}};
+   const stopsByPeer=[7,9,12,15],route='5',date='2099-01-08';
+   const peer=(sequence,index,vehicleNo,driverName,peerSide,peerRank)=>({
+    sequence,vehicleId:'TEST-PEER-'+index,vehicleNo,driverName,peerSide,peerRank,
+    peerNameVerified:true,peerNameUntil:Date.now()+45000,peerStopOrder:stopsByPeer[index]+1
+   });
+   liveFleet={requestScope:driverLiveRequestScope(),route,date,roster:[
+    peer(2,2,'시험00가9002','시험앞기사','front',1),peer(3,1,'시험00가9003','시험뒷기사','rear',1),
+    peer(4,3,'시험00가9004','가상후속','front',2),peer(5,0,'시험00가9001','가상뒤둘','rear',2)
+   ],positions:stopsByPeer.map((i,n)=>({route,date,vehicleId:'TEST-PEER-'+n,running:true,matchedStopOrder:i+1,
+      recordedAt:new Date(Date.now()).toISOString(),accuracyM:3})),
+    crossCheck:{available:true,dispatchId:'TEST-D',vehicleId:'TEST-V',date,
+     fleet:stopsByPeer.map((i,n)=>({source:'GYEONGGI_BUS_LOCATION_V2',positionBasis:'PROVIDER_STOP_REFERENCE',
+      vehicleId:'TEST-PEER-'+n,route,date,matchedStopOrder:i+1,stateCd:1,crowded:n+1,fetchedAt:Date.now()}))}
+   };
    routeNavigationState=()=>({configured:true,trip:1,timestamp:Date.now(),matchedIndex:10,tripPassedStops:11,tripStopCount:61,tripProgressPercent:18,previousStop:'성곡중학교.장애인종합복지관',nextStop:'수주도서관.고강선사유적공원',direction:'회차 방면',path:Bus70Automation.course(trip,stops)});
    renderSchedule(false);window.scrollTo(0,0);
   });
@@ -85,6 +98,58 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   };
   assert.match(await page.locator('[data-phase=start] .k1-layer').innerText(),/실제 10:00:00/);
   assert.match(await page.locator('[data-phase=end] .k1-layer').innerText(),/회차 후 예상/);
+  // Change just the vehicle, then just the dispatch on the same route and day.
+  // Do not run the next successful poll until the immediate and late states have been captured.
+  const initialNames=['시험앞기사','시험뒷기사','가상후속','가상뒤둘'];
+  const replacementNames=['가상앞차','가상뒷차','가상앞둘','가상둘째'];
+  for(const vehicleChange of [true,false]){
+   const oldNames=vehicleChange?initialNames:replacementNames,newNames=vehicleChange?replacementNames:initialNames;
+   const report=await page.evaluate(async({vehicleChange,newNames})=>{
+    const snapshot=()=>document.getElementById('driverPlannedGaps').innerHTML;
+    const before=snapshot(),originalPost=apiPost;
+    const {date,route,positions,crossCheck,roster}=JSON.parse(JSON.stringify(liveFleet));
+    const oldReply={ok:true,date,route,sequence:1,positions,crossCheck,roster};
+    try{
+     let release;
+     apiPost=b=>b.operation==='driverLiveLocations'?new Promise(resolve=>{release=resolve;}):originalPost(b);
+     const pending=loadDriverLiveLocations();
+     if(!release)throw Error('Expected an in-flight fleet request for the original assignment');
+     const dispatch={...lastSchedule.dispatch},vehicle={...lastSchedule.vehicle};
+     if(vehicleChange){
+      dispatch.vehicleId=vehicle.vehicleId='TEST-REPLACEMENT';vehicle.displayNo='시험00가0009';
+     }else dispatch.dispatchId='TEST-NEW-DISPATCH';
+     lastSchedule={...lastSchedule,dispatch,vehicle};
+     renderSchedule(false);
+     const immediate=snapshot();
+     release(oldReply);await pending;
+     const late=snapshot();
+     const freshReply={...oldReply,crossCheck:{...crossCheck,dispatchId:dispatch.dispatchId,vehicleId:vehicle.vehicleId},
+      roster:roster.map((row,i)=>({...row,driverName:newNames[i],peerNameUntil:Date.now()+45000}))};
+     apiPost=async b=>b.operation==='driverLiveLocations'?freshReply:originalPost(b);
+     await loadDriverLiveLocations();
+     return {before,immediate,late,fresh:snapshot()};
+    }finally{apiPost=originalPost;}
+   },{vehicleChange,newNames});
+   const label=(vehicleChange?'vehicle':'dispatch')+' '+width+'x'+height;
+   for(const name of oldNames){
+    assert(report.before.includes(name),label+' starts with verified names');
+    for(const state of ['immediate','late','fresh'])assert(!report[state].includes(name),label+' old name in '+state);
+   }
+   for(const state of ['immediate','late'])assert.match(report[state],/기사 미확인/,label+' waits for a matching poll');
+   const rendered=await page.locator('#driverPlannedGaps').innerText();
+   for(const name of newNames)assert(rendered.includes(name),label+' displays freshly matched names');
+  }
+  if(width===1366){
+   assert(await page.locator('#driverPlannedGaps').isVisible());
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   const names=page.locator('#driverPlannedGaps .headway-driver,#driverPlannedGaps .headway-peer2');
+   assert.equal(await names.count(),4);
+   assert(await names.evaluateAll(nodes=>nodes.every(n=>{
+    const r=n.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&n.scrollWidth<=n.clientWidth+1;
+   })),'all four matched names fit the desktop view');
+   if(process.env.CONTACT_LAYOUT_OUTPUT){fs.mkdirSync(process.env.CONTACT_LAYOUT_OUTPUT,{recursive:true});await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/driver-desktop-reassigned.png'});}
+   assert.deepEqual(errors,[]);await page.close();continue;
+  }
   await check('running '+width+'x'+height);
   await contained('running '+width+'x'+height);
   assert.equal(await page.locator('.orbit-point.depot strong').innerText(),'고강차고지');
@@ -145,7 +210,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerHTML(),/시험앞기사|시험뒷기사|가상후속/);
   assert.equal(await page.locator('.passenger-meter,.stop-number').count(),0);assert.equal(await page.locator('.route-peer.stale').count(),4);assert.match(await page.locator('#driverPlannedGaps .front .headway-reception').innerText(),/마지막 위치 90초 전/);assert.match(await page.locator('#driverPlannedGaps .front .headway-actual').innerText(),/미수신/);await check('stale '+width+'x'+height);
   // A feed outage must stay visible and must not turn old values into live data.
-  await page.evaluate(()=>{liveFleet={route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사'},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사'}],positions:[],error:'합성 수신 중단'};lastDriverPosition.timestamp=Date.now()-120000;routeNavigationState=()=>({configured:false,reason:'위치·방향 확인 중'});updateDriverLiveDashboard();});
+  await page.evaluate(()=>{liveFleet={requestScope:driverLiveRequestScope(),route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사'},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사'}],positions:[],error:'합성 수신 중단'};lastDriverPosition.timestamp=Date.now()-120000;routeNavigationState=()=>({configured:false,reason:'위치·방향 확인 중'});updateDriverLiveDashboard();});
   await check('outage '+width+'x'+height);
   assert.equal(await page.locator('.route-peer').count(),0);
   assert.match(await page.locator('#driverPeerBasis').innerText(),/연결 실패/);
@@ -260,6 +325,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   await page.evaluate(()=>showLoginScreen());assert.equal(await page.locator('body').evaluate(n=>n.classList.contains('live-first-screen')),false);
   assert(await page.locator('.app>.header').isVisible());assert.deepEqual(errors,[]);await page.close();
  }
+ console.log('Vehicle/dispatch reassignment before and after delayed replies at 7 mobile sizes and 1366x900 passed');
  console.log('Actual first viewport, portrait/landscape, data outage, reachable lower work controls, refresh and trip/logout transitions passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
