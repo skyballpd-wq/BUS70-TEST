@@ -31,15 +31,21 @@
     const reliableSpeed=fresh&&c.speed!==null&&c.speed!==undefined&&Number.isFinite(Number(c.speed))&&c.speed>=0&&c.speed<=55&&(c.speedAccuracy==null||c.speedAccuracy<=2.5);
     return {age,fresh,speed:reliableSpeed?Math.round(Number(c.speed)*3.6)+" km/h":"— km/h",label:age===null?"GPS 수신 대기":age<=6?"GPS "+age+"초 전 · ±"+Math.round(c.accuracy)+"m":"GPS "+age+"초 미수신"};
   }
+  function controlLabel(purpose=''){
+    if(/통과|회차 예정시각/.test(purpose))return '통과 기준';
+    if(/전철|연계/.test(purpose))return '연계 출발';
+    if(/출발/.test(purpose))return '중간 출발';
+    return /종료/.test(purpose)?'중간 종료':'중간 기준';
+  }
   function phases(trip,log,options={}){
     const rows=[{label:options.midStart?'중간 시작':'출발',place:trip.startPlace,planned:trip.startTime,actual:log.actualStart,mode:log.startRecordMode}];
     if(trip.turnPlace||trip.turnTime){
       rows.push({label:'회차 도착',place:trip.turnPlace,planned:trip.turnTime,actual:log.actualTurn,mode:log.turnRecordMode});
       rows.push({label:'회차 출발',place:trip.turnPlace,planned:trip.turnDepartureTime||'',actual:log.turnDepartedAt,mode:log.turnDepartureMode});
     }
-    if(trip.controlPoint)rows.push({label:/전철|연계/.test(trip.controlPurpose||'')?'연계 출발':/출발/.test(trip.controlPurpose||'')?'중간 출발':/종료/.test(trip.controlPurpose||'')?'중간 종료':'중간 기준',place:trip.controlPoint,planned:trip.controlTime,actual:log.actualControl,mode:log.controlRecordMode});
+    if(trip.controlPoint)rows.push({label:controlLabel(trip.controlPurpose),place:trip.controlPoint,planned:trip.controlTime,actual:log.actualControl,mode:log.controlRecordMode});
     const returning=trip.deadheadDestination&&trip.deadheadDestination!==trip.endPlace;
-    rows.push({label:returning?'영업 종료':'도착',place:trip.serviceEndPlace||trip.endPlace,planned:trip.endTime,actual:log.actualEnd,mode:log.endRecordMode});
+    rows.push({label:returning||(!trip.turnTime&&!trip.turnPlace&&/^UPBOUND_/.test(trip.serviceEndType))?'영업 종료':'도착',place:trip.serviceEndPlace||trip.endPlace,planned:trip.endTime,actual:log.actualEnd,mode:log.endRecordMode});
     if(returning)rows.push({label:'차고지 복귀',place:trip.deadheadDestination,planned:trip.returnTime||'',actual:log.deadheadReturnedAt,mode:log.returnRecordMode});
     return rows;
   }
@@ -189,9 +195,9 @@
   function ringPlan(trip,path){
     const samjeong=s=>/삼정.*(복지회관|복지관)/.test(String(s||''));
     const oneWay=!trip.turnTime&&!trip.turnPlace&&Boolean(trip.startPlace&&trip.endPlace&&trip.startPlace!==trip.endPlace);
-    const returningOnly=oneWay&&/고강/.test(trip.endPlace)&&!/고강/.test(trip.startPlace);
+    const returningOnly=oneWay&&(trip.serviceEndType==='RETURN_ONLY'||(!/^UPBOUND_/.test(trip.serviceEndType)&&/고강/.test(trip.endPlace)&&!/고강/.test(trip.startPlace)));
     if(oneWay&&!returningOnly){
-      const end=trip.serviceEndPlace||trip.endPlace,label=trip.deadheadDestination&&trip.deadheadDestination!==end?'영업종료':'도착';
+      const end=trip.serviceEndPlace||trip.endPlace,label=/^UPBOUND_/.test(trip.serviceEndType)||trip.deadheadDestination&&trip.deadheadDestination!==end?'영업종료':'도착';
       return {startAngle:-90,span:180,turnFraction:null,returningOnly:false,oneWay:true,
         depot:{name:trip.startPlace,shortName:shortPoint(trip.startPlace),before:'출발 '+(trip.startTime||'—'),after:'',time:'출발 '+(trip.startTime||'—')},
         turn:{name:end,shortName:shortPoint(end),before:'',after:label+' '+(trip.endTime||'—'),time:label+' '+(trip.endTime||'—')}};
@@ -292,5 +298,5 @@
     }
     return {label:comparison.label.replace(/ 지연$/, ' 늦음'),state:comparison.state,title:comparison.label};
   }
-  return {peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
+  return {controlLabel,peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
 });

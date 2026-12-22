@@ -36,3 +36,18 @@
  .driver-mode .driver-live-primary .ring-peer-label{padding-top:9px}
 }
 .k1-time[data-phase=previous]{border-top:2px solid white;background:#fff4e1;border-radius:0 0 7px 7px}
+
+/* Departure point and exceptional legs stay with the scheduled time layer. */
+.k1-time[data-phase=route]{grid-template-columns:auto minmax(0,1fr);background:#123f60;border-radius:7px 7px 0 0;padding:3px 6px;gap:5px}
+.k1-time[data-phase=route] .k1-phase{background:#baf2df;color:#094838;border-radius:4px;padding:1px 5px;font-weight:800}
+.k1-time[data-phase=route] .k1-plan{color:#fff;font-size:.92em}
+.k1-time[data-phase=route] .k1-layer,.k1-time[data-unscheduled=yes] .k1-plan{display:none}
+.k1-time:is([data-phase=return],[data-phase=control]){grid-template-columns:36fr 30fr 34fr;background:#fff3d7;padding:2px 4px}
+.k1-time[data-unscheduled=yes]{grid-template-columns:58fr 42fr}
+.k1-time:is([data-phase=return],[data-phase=control]) .k1-phase{color:#744009}
+.k1-time[data-phase=return]{border-radius:0 0 7px 7px}
+.k1-time[data-phase=return] .k1-layer[data-kind=waiting]{color:#6e4105}
+
+#driverDepartureNotice[hidden],#driverDepartureNotice button[hidden]{display:none}
+#driverDepartureNotice{display:flex;gap:6px;align-items:center;width:100%;max-width:440px;margin:2px auto;padding:4px 6px;background:#fff1cc;color:#693805;border:1px solid #e5b046;border-radius:7px;font-size:13px;line-height:1.35;word-break:keep-all;text-align:left}
+#driverDepartureNotice button{width:auto;min-height:44px;flex:none;font-size:13px;font-weight:750;background:#784508;color:white;padding:4px 9px;margin:0;border-radius:6px}

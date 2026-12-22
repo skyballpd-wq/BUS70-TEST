@@ -78,7 +78,8 @@ assert.equal(meter.render(doc,{crowded:3},now,now).children.length,1);
 for(const file of ['index.html','sw.js']){
   const src=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   for(const asset of ['passenger-meter.js','passenger-meter.css','driver-headway.js','driver-cockpit.js']){
-    assert(src.includes('./'+asset+'?v=8928'),file+' missing '+asset);
+    const version=asset==='driver-cockpit.js'?'8930':'8928';
+    assert(src.includes('./'+asset+'?v='+version),file+' missing '+asset);
   }
   if(file==='index.html')assert(src.indexOf('passenger-meter.js')<src.indexOf('driver-headway.js'));
 }

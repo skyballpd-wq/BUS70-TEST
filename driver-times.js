@@ -17,7 +17,7 @@
     const hasTurn=Boolean(trip.turnTime||trip.turnPlace);
     return stages.filter(([key])=>key!=='turn'||hasTurn).map(([key,label,plan,stamp,actual])=>{
       const at=log[stamp],row={key,label,planned:planned(trip[plan]),kind:'empty',text:'',hint:''};
-      if(key==='end'&&trip.deadheadDestination&&trip.deadheadDestination!==(trip.serviceEndPlace||trip.endPlace))row.label='영업종료';
+      if(key==='end'&&(upboundOnly(trip)||hasReturn(trip)))row.label='영업종료';
       if(Number.isFinite(at)&&at>0){
         row.kind='actual';row.text='실제 '+clock(at,true);row.hint=raw[key+'RecordMode']||'기록 시각';
         row.at=at;return row;
@@ -38,6 +38,54 @@
       }
       return row;
     });
+  }
+  // The service type can survive a refresh that restores a complete round trip.
+  function upboundOnly(trip){
+    return !trip.turnTime&&!trip.turnPlace&&/^UPBOUND_/.test(trip.serviceEndType);
+  }
+  function hasReturn(trip){
+    return Boolean(trip.deadheadDestination&&trip.deadheadDestination!==(trip.serviceEndPlace||trip.endPlace));
+  }
+  // Read only the selected trip. A terminal departure is not a turnaround,
+  // and a passenger-service endpoint is not a depot arrival.
+  function serviceRows(rows,trip,raw,log,live,clock,{first=false,away=false,controlLabel='통과 기준'}={}){
+    const start=trip.startPlace,end=trip.serviceEndPlace||trip.endPlace;
+    const inbound=!trip.turnTime&&!trip.turnPlace&&trip.serviceEndType==='RETURN_ONLY',outbound=upboundOnly(trip);
+    const offsite=away||Boolean(start&&end&&start!==end);
+    const firstLater=first&&Number(trip.trip)>1;
+    const detail=Boolean(trip.controlPoint||hasReturn(trip));
+    const result=rows.slice();
+    if((!live||inbound||outbound||offsite||firstLater||detail)&&start){
+      const label=inbound?(first?'하행 첫 발차':'하행 편도'):outbound?'상행 편도':firstLater?'첫 운행':away?'별도 발차지':'운행 구간';
+      const destination=inbound||outbound||!trip.turnPlace?end:trip.turnPlace;
+      const tail=destination&&destination!==start?' → '+destination+(trip.turnPlace&&!inbound&&!outbound?' 회차':''):'';
+      result.unshift({key:'route',label,planned:start+' 발'+tail,kind:'route',text:''});
+    }
+    function extra(key,label,place,time,at,record,missing){
+      const valid=Number.isFinite(at)&&at>0;
+      const kind=valid?'actual':record?'missing':missing?'waiting':'empty';
+      return {key,label,place,planned:planned(time),kind,at,
+        text:valid?'실제 '+clock(at,true):record?'시각 확인':missing||'',hint:place};
+    }
+    if(trip.controlPoint){
+      const control=extra('control',controlLabel,trip.controlPoint,trip.controlTime,log.controlAt,raw.actualControl,log.endAt?'미기록':'');
+      result.splice(result.findIndex(r=>r.key==='end'),0,control);
+    }
+    if(hasReturn(trip)){
+      // No return time can be inferred from the end of passenger service.
+      const consistent=log.endAt>0&&log.returnAt>=log.endAt;
+      result.push(extra('return','회송',trip.deadheadDestination,trip.returnTime,consistent?log.returnAt:null,
+        raw.deadheadReturnedAt,log.endAt?(live?'복귀 확인 대기':'복귀 미기록'):''));
+    }
+    return result;
+  }
+  // The office call is a pre-departure reminder, never a call or a work record.
+  function departureNotice({route,trip,index,raw,live,future,driver,waiting,moving}){
+    if(!driver||String(route)!=='70'||index!==0||!trip||!raw||
+       !/^송내역(?:[AB]|[(]?[남북]부[)]?)?$/.test(String(trip.startPlace||'').replace(/\s/g,''))||
+       raw.actualStart||raw.actualTurn||raw.actualControl||raw.actualEnd||raw.deadheadReturnedAt)return '';
+    if(future)return 'plan';
+    return live&&waiting&&!moving?'ready':'';
   }
   // Auto-follow can select the next trip on the very same frame as arrival.
   function recentArrival(prior,at,now,clock){
@@ -68,14 +116,16 @@
     for(const [i,row] of rows.entries()){
       const line=host.children[i],[label,plan,layer]=line.children;
       const previous=layer.dataset.kind,urgent=emphasis&&row.key==='end'&&row.kind==='estimate';
-      if(label.textContent!==row.label)label.textContent=row.label;
-      const fixed='예정 '+row.planned;
+      const title=row.place?row.label+' · '+row.place:row.label;
+      if(label.textContent!==title)label.textContent=title;
+      line.dataset.unscheduled=row.place&&row.planned==='—'?'yes':'no';
+      const fixed=row.key==='route'?row.planned:row.planned==='—'?(row.place?'':'시각 미기재'):'예정 '+row.planned;
       if(plan.textContent!==fixed)plan.textContent=fixed;
       if(layer.textContent!==row.text)layer.textContent=row.text;
       const newlyRecorded=row.kind==='actual'&&row.at<=now&&now-row.at<=15000&&previous!=='actual';
       const highlight=newlyRecorded||(urgent&&layer.dataset.urgent!=='yes');
       layer.dataset.kind=row.kind;layer.dataset.urgent=urgent?'yes':'no';
-      layer.title=row.hint;line.setAttribute('aria-label',[row.label,fixed,row.text].filter(Boolean).join(' · '));
+      layer.title=row.hint;line.setAttribute('aria-label',[title,fixed,row.text].filter(Boolean).join(' · '));
       const key=JSON.stringify([scope,row.trip??trip,row.key==='previous'?'end':row.key,row.at||'warning']);
       if(highlight&&layer.animate&&(!scope||!highlighted.has(key))){
         if(scope){
@@ -88,5 +138,5 @@
       }
     }
   }
-  return {model,render,create,planned,recentArrival};
+  return {model,serviceRows,departureNotice,render,create,planned,recentArrival};
 });
