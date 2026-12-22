@@ -1431,7 +1431,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.28
+    소신여객 통합 운행관리 TEST · v89.29
   </footer>
 
 </div>
@@ -1673,7 +1673,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.28";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.29";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1858,7 +1858,9 @@
   const apiReadFlights=new Map(),apiTimings=[];
   async function apiPost(body, timeoutMs = API_TIMEOUT_MS) {
     const operation=body.operation||body.action;
-    const readOnly=['session','operationBootstrap','depotContactsGet','driverAlertSettingsGet','driverLiveLocations'].includes(operation);
+    // Fleet reads already coalesce in loadDriverLiveLocations. Their POST body
+    // is identical across same-day replacements, so never share it by body.
+    const readOnly=['session','operationBootstrap','depotContactsGet','driverAlertSettingsGet'].includes(operation);
     const key=readOnly?JSON.stringify(body):'';
     if(key&&apiReadFlights.has(key))return apiReadFlights.get(key);
     const started=performance.now();
@@ -3017,9 +3019,27 @@
     if(Number(c.speed)>=2.8&&matched>=0&&Bus70Automation.distance({lat:c.latitude,lng:c.longitude},path.stops[matched])<=120)try{localStorage.setItem(driverVehicleIdentityKey(data),String(hint.fetchedAt));}catch(ignore){}
   }
 
+  function clearDriverLiveFleet(route,date){
+    const requestScope=route&&date?driverLiveRequestScope():null;
+    liveFleet={route,date,requestScope,positions:[],front:null,rear:null,own:null,updatedAt:0,error:""};
+    headwayState={};
+    liveFleetRequestInFlight=false;
+    liveLocationRequestInFlight=false;
+  }
+
   function applyDriverLiveFleet(result){
     if(!result?.ok||!lastSchedule)return;
     const route=normalizedRoute(lastSchedule.route||lastSchedule.vehicle?.route||currentRoute),date=document.getElementById("workDate").value;if(normalizedRoute(result.route)!==route||String(result.date)!==date)return;
+    // The server may already have changed the assignment before our next schedule poll.
+    const binding=driverAssignmentBinding(lastSchedule),ref=result.crossCheck;
+    const named=Array.isArray(result.roster)&&result.roster.some(row=>row?.driverName);
+    if((result.sequence!=null&&Number(result.sequence)!==binding.sequence)||
+       (ref?.dispatchId&&ref.dispatchId!==binding.dispatchId)||(ref?.vehicleId&&ref.vehicleId!==binding.vehicleId)||
+       (named&&(!binding.ready||!ref?.available||ref.date!==date||!ref.dispatchId||!ref.vehicleId||result.sequence==null))){
+      clearDriverLiveFleet(route,date);
+      updateDriverLiveDashboard();
+      return;
+    }
     rememberDriverVehicleIdentity(lastSchedule,result.crossCheck);
     const sameScope=liveFleet.requestScope===driverLiveRequestScope();
     const lastCrossCheck=result.crossCheck?.fleet?.length?result.crossCheck:sameScope?(liveFleet.crossCheck?.fleet?.length?liveFleet.crossCheck:liveFleet.lastCrossCheck):null;
@@ -3033,7 +3053,9 @@
 
   function driverLiveRequestScope(){
     const binding=driverAssignmentBinding(lastSchedule);
-    return JSON.stringify([authToken,currentDriverId,currentRole,document.getElementById("workDate").value,binding.dispatchId,binding.vehicleId]);
+    const trip=lastSchedule?.trips?.length?lastSchedule.trips[firstActiveTripIndex(lastSchedule)]?.trip:null;
+    return JSON.stringify([authToken,currentDriverId,currentRole,document.getElementById("workDate").value,
+      lastSchedule?.route||lastSchedule?.vehicle?.route,binding.dispatchId,binding.vehicleId,binding.sequence,trip]);
   }
 
   function failDriverLiveFleet(message){
@@ -3046,16 +3068,19 @@
     const scope=driverLiveRequestScope(),request={};liveFleetRequestInFlight=request;
     try{
       const result=await apiPost({action:"managerAccountUpsert",operation:"driverLiveLocations",token:authToken,date:document.getElementById("workDate").value});
-      if(scope!==driverLiveRequestScope())return;
+      if(liveFleetRequestInFlight!==request||scope!==driverLiveRequestScope())return;
       if(result.ok)applyDriverLiveFleet(result);else failDriverLiveFleet(result.message||"실시간 위치 서버 연결 실패");
-    }catch(error){if(scope===driverLiveRequestScope())failDriverLiveFleet("실시간 위치 서버 연결 실패");}
+    }catch(error){if(liveFleetRequestInFlight===request&&scope===driverLiveRequestScope())failDriverLiveFleet("실시간 위치 서버 연결 실패");}
     finally{if(liveFleetRequestInFlight===request)liveFleetRequestInFlight=false;}
   }
 
-  function stopDriverFleetTimer(){if(liveFleetTimer){clearInterval(liveFleetTimer);liveFleetTimer=0;}liveFleetRequestInFlight=false;}
+  function stopDriverFleetTimer(keepFleet=false){
+    if(liveFleetTimer){clearInterval(liveFleetTimer);liveFleetTimer=0;}
+    if(!keepFleet)clearDriverLiveFleet();
+  }
 
   function startDriverFleetTimer(){
-    stopDriverFleetTimer();if(!authToken||currentRole||!lastSchedule||document.getElementById("workDate").value!==todayLocal())return;
+    stopDriverFleetTimer(true);if(!authToken||currentRole||!lastSchedule||document.getElementById("workDate").value!==todayLocal())return;
     pollDriverLiveFleetIfNeeded();liveFleetTimer=setInterval(()=>{if(!document.hidden)pollDriverLiveFleetIfNeeded();},15000);
   }
 
@@ -3074,8 +3099,8 @@
     const coords=position?.coords||{},now=Date.now(),elapsed=now-liveLocationSubmittedAt;if(elapsed<15000)return;
     const requestScope=driverLiveRequestScope(),request={};liveLocationRequestInFlight=request;liveLocationSubmittedAt=now;liveLocationSubmittedPosition={lat:Number(coords.latitude),lng:Number(coords.longitude)};
     const d=lastSchedule.dispatch||{},vehicle=lastSchedule.vehicle||{},payload={action:"managerAccountUpsert",operation:"driverLiveLocationSave",token:authToken,date:document.getElementById("workDate").value,dispatchId:d.dispatchId||d.id||"",vehicleId:vehicle.vehicleId||vehicle.id||d.vehicleId||"",sequence:d.seq||d.sequence,trip:Number(trip?.trip||0),observedAt:position.timestamp,latitude:Number(coords.latitude),longitude:Number(coords.longitude),accuracy:Number(coords.accuracy||0),speedKmh:!navigation?.waiting&&hasNumericValue(coords.speed)?Math.max(0,Number(coords.speed)*3.6):null,heading:hasNumericValue(coords.heading)?Number(coords.heading):null,matchedStopOrder:navigation?.configured?navigation.path?.stops?.[navigation.matchedIndex]?.order:null,direction:navigation?.direction||"",previousStop:navigation?.previousStop||"",currentStop:navigation?.currentStop||"",nextStop:navigation?.nextStop||"",distanceToNextM:navigation?.distanceToNextM,routeProgressPercent:navigation?.routeProgressPercent,tripProgressPercent:navigation?.tripProgressPercent,segmentDurationMinutes:navigation?.segmentDurationMinutes};
-    try{const result=await apiPost(payload);if(requestScope!==driverLiveRequestScope())return;if(result.ok)applyDriverLiveFleet(result);else if(["AUTH_REQUIRED","DISPATCH_NOT_FOUND","DISPATCH_MISMATCH","VEHICLE_NOT_ASSIGNED","VEHICLE_MISMATCH"].includes(result.error)){locationStatusText=result.message||"확정 배차 또는 배정 차량이 변경되어 위치 추적을 중지했습니다.";locationStatusType="error";stopDriverLocationTracking(true);updateLocationPanel();}else failDriverLiveFleet("최신 위치 서버 저장 확인 실패");}
-    catch(error){if(requestScope===driverLiveRequestScope())failDriverLiveFleet("최신 위치 서버 연결 실패");}
+    try{const result=await apiPost(payload);if(liveLocationRequestInFlight!==request||requestScope!==driverLiveRequestScope())return;if(result.ok)applyDriverLiveFleet(result);else if(["AUTH_REQUIRED","DISPATCH_NOT_FOUND","DISPATCH_MISMATCH","VEHICLE_NOT_ASSIGNED","VEHICLE_MISMATCH"].includes(result.error)){clearDriverLiveFleet();updateDriverLiveDashboard();locationStatusText=result.message||"확정 배차 또는 배정 차량이 변경되어 위치 추적을 중지했습니다.";locationStatusType="error";stopDriverLocationTracking(true);updateLocationPanel();}else failDriverLiveFleet("최신 위치 서버 저장 확인 실패");}
+    catch(error){if(liveLocationRequestInFlight===request&&requestScope===driverLiveRequestScope())failDriverLiveFleet("최신 위치 서버 연결 실패");}
     finally{if(liveLocationRequestInFlight===request)liveLocationRequestInFlight=false;}
   }
 
@@ -3813,6 +3838,7 @@
       return;
     }
     if (data.type !== "WORK" || !data.dispatch || !data.vehicle) {
+      stopDriverFleetTimer();
       root.append(el("div", "배차 응답을 확인할 수 없습니다. 관리자에게 문의하세요.", "notice error"));
       return;
     }
@@ -3823,6 +3849,7 @@
     data.trips=normalizeScheduleTrips(data.trips);
     prepareDriverLocationPoints(data);
     if (!Array.isArray(data.trips) || !data.trips.length) {
+      stopDriverFleetTimer();
       root.append(el("div", "배차는 있으나 연결된 탕별 시간표가 없습니다. 소장 배차·시간표 메뉴에서 해당 노선·날짜·순차의 시간표 확정을 확인하세요.", "notice error"));
       return;
     }
@@ -3832,7 +3859,7 @@
     const overview=el("div",undefined,"schedule-overview"),route=normalizedRoute(data.route||vehicle.route||currentRoute||"70")||"70";
     applyRouteBrand(route,currentRole);
     const temporalState=data.temporalState||"",recordable=!temporalState||temporalState==="CURRENT",temporalLabel=temporalState==="PAST"?"과거 실제기록":temporalState==="FUTURE"?"예정 스케줄":"당일 운행",firstScheduledTrip=Number(data.trips[0].trip),lastScheduledTrip=Number(data.trips[data.trips.length-1].trip);
-    if(liveFleet.route!==route||liveFleet.date!==serviceDate)liveFleet={route,date:serviceDate,positions:[],front:null,rear:null,own:null,updatedAt:0,error:""};
+    if(liveFleet.route!==route||liveFleet.date!==serviceDate||liveFleet.requestScope!==driverLiveRequestScope())clearDriverLiveFleet(route,serviceDate);
     renderTripPicker(root,data);
     if(recordable&&serviceDate===todayLocal())startDriverFleetTimer();else stopDriverFleetTimer();
     selectScheduledDriverVehicle();
@@ -3972,7 +3999,7 @@
       overlayGpsEvents(data);lastSchedule = data;scheduleRefreshedAt=Date.now();scheduleRefreshError="";
       document.getElementById("scheduleFreshness").textContent=date+" · 일정 갱신 "+new Date(scheduleRefreshedAt).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour12:false});
       if(data.ok&&hasNativeLocationBridge()&&locationTrackingActive&&date===todayLocal()){if(typeof nativeLocationBridge().syncTrackingSchedule==="function")nativeLocationBridge().syncTrackingSchedule(JSON.stringify(nativeSchedulePayload(data)));else syncNativeSchedule(data);}
-      if(!silent||previousSignature!==nextSignature)renderSchedule();
+      if(!silent||previousSignature!==nextSignature||priorBinding.vehicleId!==nextBinding.vehicleId)renderSchedule();
     } catch (error) {
       console.error(error);
       if (isCurrentRequest()) {
@@ -4775,7 +4802,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.28'
+    native:hasAndroidBridge,version:'89.29'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;

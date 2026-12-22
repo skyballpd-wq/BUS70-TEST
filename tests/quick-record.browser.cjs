@@ -21,7 +21,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    lastSchedule={ok:true,type:'WORK',temporalState:'CURRENT',date:'2099-01-08',route:'5',trips,dispatch:{dispatchId:'TEST-D',seq:1,vehicleId:'TEST-V',scheduleVersion:'TEST-VERSION'},vehicle:{vehicleId:'TEST-V',displayNo:'시험00가0001'},driverContext:{assignmentRouteOverride:true,homeRoute:'70'},routeProfile:{stops:[]},runLogs:trips.slice(0,4).map(t=>({date:'2099-01-08',sequence:1,trip:t.trip,actualStart:'04:00',actualEnd:'06:00'}))};
    followCurrentTrip=true;activeTripIndex=4;locationTrackingActive=true;locationPermissionState='granted';nativeLocationEnabled=true;operationDataLoaded=true;
    lastDriverPosition={timestamp:Date.now(),coords:{latitude:37,longitude:127,accuracy:2,speed:0}};
-   liveFleet={route:'5',date:'2099-01-08',positions:[],crossCheck:{available:false,error:'GBIS_HTTP_429'}};
+   liveFleet={requestScope:driverLiveRequestScope(),route:'5',date:'2099-01-08',positions:[],crossCheck:{available:false,error:'GBIS_HTTP_429'}};
    routeNavigationState=()=>({waiting:true,configured:false});renderSchedule(false);
   });
   assert.deepEqual(errors,[]);
