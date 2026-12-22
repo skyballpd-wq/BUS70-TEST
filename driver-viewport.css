@@ -271,3 +271,13 @@
 .passenger-meter i:before{content:'';position:absolute;top:-5px;left:1px;height:4px;width:4px;background:currentColor;border-radius:50%}
 .passenger-meter i.filled{opacity:1}
 .driver-live-primary .headway-meta [data-level="매우혼잡"]{color:#a21c37}
+
+/* Keep the last stop and its age distinct from a live, measured headway. */
+.driver-live-primary .headway-card .headway-basis{font-size:11px;overflow-wrap:anywhere;line-height:1.25;color:#344b61}
+.driver-live-primary .headway-card.previous-stop,#driverPeerBasis[data-reception="held"]{background:#fff5df;color:#7f4004}
+.driver-live-primary .headway-card.reference-stop,#driverPeerBasis[data-reception="provider"]{background:#e8f3ff;color:#124574}
+.driver-live-primary .headway-card .headway-reception{font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.driver-live-primary #driverPeerBasis[data-reception]{font-weight:700;border-radius:5px;overflow-wrap:anywhere}
+.orbit-ring[data-reception="held"] .orbit-progress{color:#834100}
+.orbit-ring[data-reception="provider"] .orbit-progress{color:#124574}
+.orbit-ring[data-reception] .orbit-progress span{display:block}

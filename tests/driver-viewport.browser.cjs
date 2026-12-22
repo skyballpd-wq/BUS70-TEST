@@ -36,6 +36,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
      fleet:stopsByPeer.map((i,n)=>({source:'GYEONGGI_BUS_LOCATION_V2',positionBasis:'PROVIDER_STOP_REFERENCE',
       vehicleId:'TEST-PEER-'+n,route,date,matchedStopOrder:i+1,stateCd:1,crowded:n+1,fetchedAt:Date.now()}))}
    };
+   window.matchSyntheticPosition=routeNavigationState;
    routeNavigationState=()=>({configured:true,trip:1,timestamp:Date.now(),matchedIndex:10,tripPassedStops:11,tripStopCount:61,tripProgressPercent:18,previousStop:'성곡중학교.장애인종합복지관',nextStop:'수주도서관.고강선사유적공원',direction:'회차 방면',path:Bus70Automation.course(trip,stops)});
    renderSchedule(false);window.scrollTo(0,0);
   });
@@ -138,6 +139,43 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    for(const state of ['immediate','late'])assert.match(report[state],/기사 미확인/,label+' waits for a matching poll');
    const rendered=await page.locator('#driverPlannedGaps').innerText();
    for(const name of newNames)assert(rendered.includes(name),label+' displays freshly matched names');
+  }
+  // Replay the real matcher after a confirmed departure. No synthetic API request,
+  // clock tick or scheduled time may change the trip log during a GPS interruption.
+  if([320,360,844,1366].includes(width)){
+   const replay=await page.evaluateHandle(()=>{
+    const original=routeNavigationState,position=lastDriverPosition,clock=Date.now,at=clock(),fleet=liveFleet;
+    const logs=JSON.stringify(lastSchedule.runLogs);
+    routeNavigationState=window.matchSyntheticPosition;
+    lastDriverPosition={...position,timestamp:at};
+    updateDriverLiveDashboard();
+    const progress=document.getElementById('driverTripProgressRing').getAttribute('aria-valuenow');
+    const paint=seconds=>{Date.now=()=>at+seconds*1000;updateDriverLiveDashboard();};
+    paint(11);
+    return {progress,expire(){paint(181);},resume(){
+     const now=at+185000;
+     lastDriverPosition={...position,timestamp:now};
+     liveFleet={...fleet,updatedAt:now,positions:fleet.positions.map(p=>({...p,recordedAt:new Date(now).toISOString()})),
+      crossCheck:{...fleet.crossCheck,fetchedAt:now,fleet:fleet.crossCheck.fleet.map(p=>({...p,fetchedAt:now}))}};
+     paint(185);
+     const recovered=Boolean(currentNavigation.configured&&!currentNavigation.retained);
+     const markers=document.querySelectorAll('.route-peer:not(.stale)').length;
+     Date.now=clock;routeNavigationState=original;lastDriverPosition=position;liveFleet=fleet;
+     navigationMemory.clear();headwayState={};updateDriverLiveDashboard();
+     return {recovered,markers,unchanged:logs===JSON.stringify(lastSchedule.runLogs)};
+    }};
+   });
+   assert.equal(await page.locator('.route-peer.stale').count(),4,'retain the four last positions as history while awaiting GPS');
+   assert.equal(await page.locator('#driverTripProgressRing').getAttribute('aria-valuenow'),await replay.evaluate(r=>r.progress));
+   assert.match(await page.locator('.driver-live-primary').innerText(),/마지막|이전 위치|최근 위치/);
+   assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerHTML(),/시험앞기사|시험뒷기사|가상후속|가상뒤둘/);
+   assert.equal(await page.locator('.stop-number,.passenger-meter').count(),0,'no live distance or count from history');
+   await contained('gps-held '+width+'x'+height);
+   await replay.evaluate(r=>r.expire());
+   assert.equal(await page.locator('.route-peer').count(),0,'the last positions expire even during a long outage');
+   assert.deepEqual(await replay.evaluate(r=>r.resume()),{recovered:true,markers:4,unchanged:true});
+   await replay.dispose();
+   assert.equal(await page.locator('.route-peer:not(.stale)').count(),4,'fresh peers return after recovery');
   }
   if(width===1366){
    assert(await page.locator('#driverPlannedGaps').isVisible());

@@ -90,3 +90,61 @@ test('a named server reply must match the displayed assignment',()=>{
     change(result);env.applyDriverLiveFleet(result);empty(env);
   }
 });
+
+test('late fleet read errors and old data cannot erase a newer successful upload',async()=>{
+  for(const fail of [true,false]){
+    const {env,pending,reply}=fixture(),prior=env.loadDriverLiveLocations(true);
+    const gps=env.maybeShareDriverLiveLocation({timestamp:Date.now(),coords:{}},{},{trip:1});
+    assert.equal(pending.length,2);
+    pending[1].resolve(reply('합성현재'));await gps;
+    if(fail)pending[0].reject(Error('offline'));else pending[0].resolve(reply('합성과거'));
+    await prior;
+    assert.equal(env.liveFleet.roster[0].driverName,'합성현재');
+    assert.equal(env.liveFleet.error,'');
+  }
+});
+test('a delayed upload error leaves the new read intact; a binding rejection clears the view',async()=>{
+  for(const revoked of [true,false]){
+    const {env,pending,reply}=fixture();
+    const gps=env.maybeShareDriverLiveLocation({timestamp:Date.now(),coords:{}},{},{trip:1});
+    const current=env.loadDriverLiveLocations(true);
+    pending[1].resolve(reply('합성현재'));await current;
+    env.stopDriverLocationTracking=env.updateLocationPanel=()=>{};
+    if(revoked)pending[0].resolve({ok:false,error:'DISPATCH_MISMATCH'});else pending[0].reject(Error('offline'));
+    await gps;
+    if(revoked)empty(env);
+    else {assert.equal(env.liveFleet.roster[0].driverName,'합성현재');assert.equal(env.liveFleet.error,'');}
+  }
+});
+test('a slower provider snapshot in a new response cannot displace the latest fix',()=>{
+  const {env,reply}=fixture();
+  const newest=reply('합성현재'),old=reply('합성과거');
+  newest.crossCheck.fetchedAt=Date.now()-2000;old.crossCheck.fetchedAt=Date.now()-18000;
+  env.applyDriverLiveFleet(newest);env.applyDriverLiveFleet(old);
+  assert.equal(env.liveFleet.crossCheck.fetchedAt,newest.crossCheck.fetchedAt);
+  assert.equal(env.liveFleet.roster[0].driverName,'합성현재');
+});
+
+test('a later provider report is display-only and needs the same confirmed leg, vehicle and assignment',()=>{
+  const cockpit=require('../driver-cockpit.js'),now=1800000000000;
+  const path={pivotIndex:6,turnIndex:6,stops:Array.from({length:12},(_,i)=>({order:i+1,externalStopId:'ID'+i,name:'가상'+i}))};
+  const scope={route:'5',date,vehicleId:'own',dispatchId:'active',ready:true,running:true,trip:1};
+  const nav={retained:true,matchedIndex:2,timestamp:now-24000};
+  const row={date,route:'5',vehicleId:'own',own:true,stateCd:1,source:'GYEONGGI_BUS_LOCATION_V2',
+    positionBasis:'PROVIDER_STOP_REFERENCE',fetchedAt:now,matchedStopOrder:4};
+  const fleet={date,route:'5',crossCheck:{...row,dispatchId:'active',stationSeq:4,stationId:'ID3',available:true,
+    fleet:[row,{...row,vehicleId:'other',own:false,matchedStopOrder:5,crowded:2}]}};
+  const view=cockpit.reception(path,fleet,nav,scope,now);
+  assert.equal(view.ref.index,3);assert.equal(view.peers.length,1);
+  assert.equal(view.peers[0].fresh,false);assert.equal(view.peers[0].crowded,null);
+  for(const change of [f=>f.dispatchId='old',f=>f.vehicleId='other',f=>f.fleet.push({...row}),f=>f.stationId='ID8',
+    f=>f.fetchedAt++,f=>f.status='DIFFERENT',f=>f.fleet[0].stateCd=3,
+    f=>{f.stationId='ID7';f.stationSeq=f.fleet[0].matchedStopOrder=8;}]){
+    const copy=JSON.parse(JSON.stringify(fleet));change(copy.crossCheck);
+    assert.equal(cockpit.reception(path,copy,nav,scope,now).ref,null);
+  }
+  assert.equal(cockpit.reception(path,fleet,{},scope,now).ref,null);
+  assert.equal(cockpit.reception(path,fleet,nav,scope,now+60001).ref,null);
+  assert.equal(cockpit.reception(path,{},nav,scope,now+180001,view.history).peers.length,0);
+  assert.equal(cockpit.reception(path,{},nav,{...scope,trip:2},now+100,view.history).peers.length,0);
+});
