@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 101
-        versionName "0.101-departure-recovery"
+        versionCode 102
+        versionName "0.102-korean-guidance"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }

@@ -51,7 +51,7 @@ final class ArrivalVoice {
     }
     boolean speak(){return speak(EarlyArrivalPolicy.MESSAGE);}
     boolean ready(){return ready&&!closed;}
-    boolean speak(String message){return speak(message,false,null);}
+    boolean speak(String message){return speak(DriverSpeechText.guidance(message),false,null);}
     boolean speakNotice(String message,java.util.function.Consumer<Boolean> done){return speak(message,true,done);}
     boolean speakTest(String message,java.util.function.Consumer<String> events){return speak(message,true,null,events);}
     String failure(){return failure;}
