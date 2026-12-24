@@ -52,26 +52,35 @@
   // A clipped copy of the same silhouette fills from the bottom. No SVG IDs
   // are shared by the many vehicle rows on the route board.
   const shape='M6 0a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 6 0ZM3.5 6.2h5a3 3 0 0 1 3 3v5a1.1 1.1 0 0 1-2.2 0V10h-.5v10.6a1.2 1.2 0 0 1-2.4 0V15h-.8v5.6a1.2 1.2 0 0 1-2.4 0V10h-.5v4.2a1.1 1.1 0 0 1-2.2 0v-5a3 3 0 0 1 3-3Z';
-  function renderModel(doc,reading){
+  function renderModel(doc,reading,{showUnmeasured=false}={}){
     const wrap=doc.createElement('span');
     wrap.className='bus70-passengers';
     wrap.dataset.kind=reading.kind;
     wrap.title=reading.description;
     wrap.setAttribute('role','img');
     wrap.setAttribute('aria-label',reading.description);
-    if(reading.kind==='count'){
+    const measured=reading.kind==='count';
+    if(measured||showUnmeasured){
       const people=doc.createElement('span');
-      people.className='passenger-meter bus70-people';
+      // Keep a visual anchor on driver cards without suggesting a head count.
+      // A verified zero has solid grey silhouettes, data-fill=0 and "0명".
+      people.className=measured?'passenger-meter bus70-people':'bus70-unmeasured bus70-people';
       people.setAttribute('aria-hidden','true');
       const svg=tag=>doc.createElementNS('http://www.w3.org/2000/svg',tag);
-      for(const percent of reading.fills){
+      for(const percent of measured?reading.fills:Array(5).fill(null)){
         const person=svg('svg'),outline=svg('path');
         person.setAttribute('viewBox','0 0 12 22');
         person.setAttribute('width','10');
         person.setAttribute('height','18');
-        person.setAttribute('data-fill',String(percent));
         outline.setAttribute('d',shape);
-        outline.setAttribute('fill','#ced9e2');
+        if(measured){
+          person.setAttribute('data-fill',String(percent));
+          outline.setAttribute('fill','#ced9e2');
+        }else{
+          outline.setAttribute('fill','none');
+          outline.setAttribute('stroke','#586f86');
+          outline.setAttribute('stroke-width','1.25');
+        }
         person.append(outline);
         if(percent){
           const active=svg('path');

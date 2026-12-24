@@ -140,6 +140,25 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    const rendered=await page.locator('#driverPlannedGaps').innerText();
    for(const name of newNames)assert(rendered.includes(name),label+' displays freshly matched names');
   }
+  // Every driver card keeps a visible five-person row. Only a measured
+  // head count may have data-fill, including a positively measured zero.
+  const checkPeople=async(front,rear)=>{
+   const rows=await page.locator('#driverPlannedGaps .headway-crowding').evaluateAll(nodes=>nodes.map(n=>{
+    const box=n.closest('.headway-card').getBoundingClientRect(),icons=[...n.querySelectorAll('.bus70-people>svg')];
+    const inside=element=>{
+     const r=element.getBoundingClientRect(),style=getComputedStyle(element);
+     return r.width>0&&r.height>0&&r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1&&
+      style.visibility==='visible'&&Number(style.opacity)>0;
+    };
+    const measured=n.dataset.kind==='count';
+    return [n.dataset.kind,icons.length,inside(n)&&n.scrollWidth<=n.clientWidth+1&&icons.every(inside),
+     icons.every(i=>measured?i.hasAttribute('data-fill'):i.closest('.bus70-unmeasured')!==null&&
+      !i.hasAttribute('data-fill')&&i.children.length===1&&i.firstElementChild.getAttribute('fill')==='none'&&
+      i.firstElementChild.hasAttribute('stroke'))];
+   }));
+   assert.deepEqual(rows,[[front,5,true,true],[rear,5,true,true]],'passenger rows '+width+'x'+height);
+  };
+  await checkPeople('grade','grade');
   // Replay the real matcher after a confirmed departure. No synthetic API request,
   // clock tick or scheduled time may change the trip log during a GPS interruption.
   if([320,360,844,1366].includes(width)){
@@ -170,12 +189,14 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
    assert.match(await page.locator('.driver-live-primary').innerText(),/마지막|이전 위치|최근 위치/);
    assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerHTML(),/시험앞기사|시험뒷기사|가상후속|가상뒤둘/);
    assert.equal(await page.locator('.stop-number,.passenger-meter').count(),0,'no live distance or count from history');
+   await checkPeople('stale','stale');
    await contained('gps-held '+width+'x'+height);
    await replay.evaluate(r=>r.expire());
    assert.equal(await page.locator('.route-peer').count(),0,'the last positions expire even during a long outage');
    assert.deepEqual(await replay.evaluate(r=>r.resume()),{recovered:true,markers:4,unchanged:true});
    await replay.dispose();
    assert.equal(await page.locator('.route-peer:not(.stale)').count(),4,'fresh peers return after recovery');
+   await checkPeople('grade','grade');
   }
   if(width===1366){
    assert(await page.locator('#driverPlannedGaps').isVisible());
@@ -229,13 +250,23 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   const load=page.locator('#driverPlannedGaps .front .headway-crowding');
   assert.equal(await load.innerText(),'혼잡','grade is preserved without inferring a number of passengers');
   assert.equal(await load.locator('.passenger-meter').count(),0);
+  await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].crowded=4;updateDriverLiveDashboard();});
+  assert.equal(await load.innerText(),'매우혼잡');
+  await checkPeople('grade','grade');
+  await page.evaluate(()=>{delete liveFleet.crossCheck.fleet[2].crowded;updateDriverLiveDashboard();});
+  assert.equal(await load.innerText(),'혼잡 미수신');
+  await checkPeople('unknown','grade');
+  await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].crowded=3;});
   await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].passengerCount=27;updateDriverLiveDashboard();});
   assert.equal(await load.innerText(),'27명');
   assert.deepEqual(await load.locator('.passenger-meter svg').evaluateAll(icons=>icons.map(i=>Number(i.dataset.fill))),[100,100,70,0,0]);
+  await checkPeople('count','grade');
   await check('passenger-count '+width+'x'+height);
   assert(await load.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.getBoundingClientRect().right<=n.closest('.headway-card').getBoundingClientRect().right+1));
   await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].passengerCount=0;updateDriverLiveDashboard();});
   assert.equal(await load.innerText(),'0명','unloading must invalidate the cached card');
+  assert.equal(await load.locator('.passenger-meter svg[data-fill="0"]').count(),5);
+  await checkPeople('count','grade');
   await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].passengerCount=52;updateDriverLiveDashboard();});
   assert.equal(await load.innerText(),'52명');
   assert.equal(await load.locator('.passenger-meter svg[data-fill="100"]').count(),5);
@@ -247,6 +278,8 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   await page.evaluate(()=>{liveFleet.positions.forEach(p=>p.recordedAt=new Date(Date.now()-90000).toISOString());liveFleet.crossCheck.fleet.forEach(p=>p.fetchedAt=Date.now()-90000);updateDriverLiveDashboard();});
   assert.doesNotMatch(await page.locator('#driverPlannedGaps').innerHTML(),/시험앞기사|시험뒷기사|가상후속/);
   assert.equal(await page.locator('.passenger-meter,.stop-number').count(),0);assert.equal(await page.locator('.route-peer.stale').count(),4);assert.match(await page.locator('#driverPlannedGaps .front .headway-reception').innerText(),/마지막 위치 90초 전/);assert.match(await page.locator('#driverPlannedGaps .front .headway-actual').innerText(),/미수신/);await check('stale '+width+'x'+height);
+  await checkPeople('stale','stale');
+  assert.equal(await load.innerText(),'혼잡 지연');
   // A feed outage must stay visible and must not turn old values into live data.
   await page.evaluate(()=>{liveFleet={requestScope:driverLiveRequestScope(),route:'5',date:'2099-01-08',roster:[{sequence:2,vehicleId:'TEST-PEER-2',vehicleNo:'시험00가9002',driverName:'시험앞기사'},{sequence:3,vehicleId:'TEST-PEER-1',vehicleNo:'시험00가9003',driverName:'시험뒷기사'}],positions:[],error:'합성 수신 중단'};lastDriverPosition.timestamp=Date.now()-120000;routeNavigationState=()=>({configured:false,reason:'위치·방향 확인 중'});updateDriverLiveDashboard();});
   await check('outage '+width+'x'+height);

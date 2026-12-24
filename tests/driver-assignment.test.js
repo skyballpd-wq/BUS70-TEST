@@ -148,3 +148,36 @@ test('a later provider report is display-only and needs the same confirmed leg, 
   assert.equal(cockpit.reception(path,{},nav,scope,now+180001,view.history).peers.length,0);
   assert.equal(cockpit.reception(path,{},nav,{...scope,trip:2},now+100,view.history).peers.length,0);
 });
+
+test('a partial success keeps the missing side as history only, without refreshing its timestamp',()=>{
+  const cockpit=require('../driver-cockpit.js'),now=1800000000000;
+  const path={pivotIndex:8,turnIndex:8,stops:Array.from({length:12},(_,i)=>({order:i+1,name:'가상'+i}))};
+  const scope={route:'5',date,vehicleId:'own',dispatchId:'active',ready:true,running:true,trip:1};
+  const nav={configured:true,matchedIndex:4,timestamp:now};
+  const report=(at,front=true)=>{
+    const common={date,route:'5',source:'GYEONGGI_BUS_LOCATION_V2',fetchedAt:at};
+    const row=(vehicleId,matchedStopOrder)=>({...common,vehicleId,matchedStopOrder,stateCd:1,own:vehicleId==='own',
+      positionBasis:'PROVIDER_STOP_REFERENCE',crowded:3});
+    return {date,route:'5',crossCheck:{...common,dispatchId:'active',vehicleId:'own',available:true,
+      fleet:[row('own',5),row('behind',3),...(front?[row('ahead',7)]:[])]}};
+  };
+  const initial=cockpit.reception(path,report(now),nav,scope,now);
+  const partial=report(now+30000,false);
+  const held=cockpit.reception(path,partial,nav,scope,now+30000,initial.history);
+  const front=v=>v.peers.find(p=>p.side==='front');
+  assert.equal(front(held)?.historical,true);
+  assert.equal(front(held).age,30);assert.equal(front(held).fresh,false);
+  assert.equal(front(held).observedAt,now);
+  for(const k of ['stopGap','driverName','driverBound','passengerCount','crowded'])assert.equal(front(held)[k],undefined);
+  assert.equal(held.peers.find(p=>p.side==='rear').fresh,true);
+  assert.equal(front(cockpit.reception(path,report(now+181000,false),nav,scope,now+181000,held.history)),undefined);
+  assert.equal(front(cockpit.reception(path,report(now+50000),nav,scope,now+50000,held.history)).fresh,true);
+  for(const change of [f=>f.positions=[{vehicleId:'ahead',running:false}],f=>f.crossCheck.dispatchId='other',
+    f=>f.crossCheck.status='DIFFERENT',f=>f.crossCheck.fleet.push({...f.crossCheck.fleet[0],own:false,vehicleId:'ahead'})]){
+    const f=report(now+30000,false);change(f);
+    assert.equal(front(cockpit.reception(path,f,nav,scope,now+30000,initial.history)),undefined);
+  }
+  for(const overrides of [{paused:true},{trip:2},{turned:true},{vehicleId:'different'},{running:false}])
+    assert.equal(front(cockpit.reception(path,partial,nav,{...scope,...overrides},now+30000,initial.history)),undefined);
+  assert.equal(front(cockpit.reception(path,partial,{...nav,matchedIndex:6},scope,now+30000,initial.history)),undefined);
+});
