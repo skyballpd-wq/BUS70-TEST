@@ -146,7 +146,7 @@
     const plannedPlate=plannedMismatch?String(plannedDriver[0].vehicleNo||'').match(/(\d{4})\s*$/):null;
     const notice=peer?.referenceOnly?'경기정보 조회 '+peer.age+'초 전':peer?.fresh===false?'마지막 위치 '+peer.age+'초 전':!peer&&remembered?'마지막 관측 '+Math.max(0,Math.floor((state.now-previous.at)/1000))+'초 전':plannedMismatch?'예정 '+(plannedPlate?plannedPlate[1]+'호':'차량')+' · 관측 다름':previous?.changedUntil>state.now?'관측 차량 변경':'';
     const noPeer=noPlannedRear&&!peer&&!remembered;
-    const passengers=meter?.model(sameStop?null:peer,state.now,peer?.observedAt);
+    const passengers=meter?.model(sameStop||peer?.uncertainOrder?null:peer,state.now,peer?.observedAt);
     // Accept only an authorized name already present for this live neighbour.
     // Never infer the name from scheduled order, a previous fix or a phone number.
     const driverFor=p=>{
@@ -167,7 +167,7 @@
       identityBasis:peer?(peer.fresh===false?'마지막':'관측'):remembered?'마지막':'예정',notice,observedGap:gap,
       plannedLine:noPlannedRear?finalDirection+' 막차 · 뒷차 없음':(numeric(planned)?planned+'분':'—분')+' · '+(c.targetStops===null?'환산 대기':'약'+c.targetStops+'정류장'),
       stopName:peer?.positionDisagreement||sameStop?'':peer?.stopName||'',actualLine:peer?.referenceOnly?'참고 '+peer.stopGap+'정류장':peer?.uncertainOrder?'순서 확인 중':peer?.positionDisagreement?'위치 확인 중':(sameStop?'순서 확인':gap?'약 '+gap.minutes+'분':fresh?'시간 수집 중':'미수신')+(fresh?' · '+peer.stopGap+'정류장':''),
-      passengers,crowding:!sameStop&&!peer?.positionDisagreement&&peer?.fresh!==false&&!peer?.passengerAmbiguous&&[1,2,3,4].includes(peer?.crowded)?['','여유','보통','혼잡','매우혼잡'][peer.crowded]:'미수신',
+      passengers,crowding:!sameStop&&!peer?.uncertainOrder&&!peer?.positionDisagreement&&peer?.fresh!==false&&!peer?.passengerAmbiguous&&[1,2,3,4].includes(peer?.crowded)?['','여유','보통','혼잡','매우혼잡'][peer.crowded]:'미수신',
       actual:peer?(peer.fresh===false?'이전 위치 · '+peer.age+'초 전':'실제 '+peer.stopGap+'정류장'):'실제 간격 수신 대기',
       target:c.targetStops===null?'관측 중': '예정 환산 약 '+c.targetStops+'정류장',
       estimate:c.estimatedMinutes===null?'':'약 '+c.estimatedMinutes+'분 추정'};
@@ -186,7 +186,7 @@
       const row=(label,text,cls)=>{const node=doc.createElement('div');node.className=cls;const tag=doc.createElement('span');tag.className='headway-row-label';tag.textContent=label;const value=doc.createElement('span');value.textContent=text;node.append(tag,value);return node;};
       const planned=row('예정',m.plannedLine,'headway-planned'),actual=row(m.peer?.referenceOnly?'조회':'관측',m.ambiguous?m.actualLine:m.actualLine.replace(/ · \d+정류장$/,''),'headway-actual');
       const identity=doc.createElement('span');identity.className='headway-identity';identity.textContent=(m.identityBasis==='예정'&&!m.noPlannedRear?'예정 ':'')+m.identity;identity.title=m.identityBasis+' 차량';
-      const crowd=m.passengers?meter.renderModel(doc,m.passengers):doc.createElement('span');
+      const crowd=m.passengers?meter.renderModel(doc,m.passengers,{showUnmeasured:true}):doc.createElement('span');
       crowd.classList.add('headway-crowding');
       if(!m.passengers)crowd.textContent='혼잡 미수신';
       const meta=doc.createElement('div');meta.className='headway-meta';
@@ -199,8 +199,8 @@
         const number=doc.createElement('strong');number.className='stop-number';number.textContent=m.peer.stopGap+'정류장';
         meta.append(number);
       }
-      if(!old)meta.append(crowd);
-      item.append(top);if(!old)item.append(meta);item.append(actual,planned);
+      meta.append(crowd);
+      item.append(top,meta,actual,planned);
       if(m.secondLabel){
         const second=doc.createElement('small');second.className='headway-peer2';second.textContent=m.secondLabel;second.title='배차 기사 · '+m.secondLabel;item.append(second);
       }

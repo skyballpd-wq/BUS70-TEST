@@ -75,10 +75,48 @@ assert.equal(gauge.children[0].children.length,5);
 assert.equal(gauge.children[0].children[2].children[1].style.clipPath,'inset(30% 0 0 0)');
 assert.match(gauge.attributes['aria-label'],/27명/);
 assert.equal(meter.render(doc,{crowded:3},now,now).children.length,1);
+// Reuse one driver card to make sure transitions also invalidate its render cache.
+const host={...element('section'),ownerDocument:doc,replaceChildren(){this.children=[];}};
+function card(changes){
+  const peer={side:'front',rank:1,vehicle:'TEST',observedAt:now,age:0,fresh:true,stopGap:2,...changes};
+  const m=headway.model('front',{},{},changes?[peer]:[],{now});
+  headway.render(host,[m]);
+  const meta=host.children[0].children.find(x=>x.className==='headway-meta');
+  const reading=meta.children.find(x=>x.dataset.kind);
+  assert(reading);
+  assert.equal(reading.children[0].children.length,5);
+  return reading;
+}
+for(const [input,kind] of [
+  [{crowded:3},'grade'],[{passengerCount:7,fresh:false,age:95},'stale'],
+  [{referenceOnly:true,fresh:false,crowded:2,age:3},'stale'],
+  [{passengerCount:11,passengerCountAt:now-60001},'stale'],
+  [{passengerCount:31,uncertainOrder:true},'unknown'],
+  [{passengerCount:31,positionDisagreement:true},'unknown'],
+  [{passengerCount:-1},'invalid'],[null,'unknown']
+]){
+  const live=card({passengerCount:27});
+  assert.deepEqual(live.children[0].children.map(s=>s.attributes['data-fill']),['100','100','70','0','0']);
+  const fallback=card(input),[people,label]=fallback.children;
+  assert.equal(fallback.dataset.kind,kind);
+  assert.match(people.className,/bus70-unmeasured/);
+  assert(!people.className.includes('passenger-meter'));
+  assert.doesNotMatch(label.textContent,/\d/);
+  if(kind==='grade')assert.match(fallback.attributes['aria-label'],/혼잡 등급 혼잡 · 탑승 인원 미확인/);
+  for(const icon of people.children){
+    assert.equal(icon.attributes['data-fill'],undefined);
+    assert.equal(icon.children.length,1);
+    assert.equal(icon.children[0].attributes.fill,'none');
+    assert(icon.children[0].attributes.stroke);
+  }
+  const zero=card({passengerCount:0});
+  assert.equal(zero.children[1].textContent,'0명');
+  assert(zero.children[0].children.every(s=>s.attributes['data-fill']==='0'));
+}
 for(const file of ['index.html','sw.js']){
   const src=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   for(const asset of ['passenger-meter.js','passenger-meter.css','driver-headway.js','driver-cockpit.js']){
-    const version=asset.startsWith('driver-')?'8932':'8928';
+    const version=asset==='passenger-meter.css'?'8928':'8933';
     assert(src.includes('./'+asset+'?v='+version),file+' missing '+asset);
   }
   if(file==='index.html')assert(src.indexOf('passenger-meter.js')<src.indexOf('driver-headway.js'));

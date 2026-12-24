@@ -175,10 +175,23 @@
       order:p.order,stopName:p.stopName,observedAt:p.observedAt,reference:p.reference,fresh:false,historical:true});
     // Keep the side and stop as originally seen. Never re-rank an old snapshot
     // around a moving bus, and never prolong its lifetime on redraws or retries.
-    if(!ref&&save&&(nav.retained||nav.configured&&(fleet.error||fleet.crossCheck?.error||!fleet.crossCheck))){
-      const visible=shown.filter(p=>p.fresh);
+    const report=fleet.crossCheck;
+    const interrupted=nav.retained||nav.configured&&(fleet.error||report?.error||!report);
+    // A successful provider snapshot may omit a whole side for one refresh.
+    // Keep only the original, explicitly historical marker on that empty side.
+    const partial=!interrupted&&prior.length&&nav.configured&&!nav.waiting&&Number.isInteger(nav.matchedIndex)&&
+      fleet.route===scope.route&&fleet.date===scope.date&&!fleet.managerView&&report?.available&&
+      report.source==='GYEONGGI_BUS_LOCATION_V2'&&report.status!=='DIFFERENT'&&report.date===scope.date&&
+      report.dispatchId===scope.dispatchId&&report.vehicleId===scope.vehicleId&&Array.isArray(report.fleet)&&
+      report.fleet.length>0&&now>=report.fetchedAt&&now-report.fetchedAt<=60000;
+    if(!ref&&save&&(interrupted||partial)){
+      const visible=interrupted?shown.filter(p=>p.fresh):shown;
+      const leg=i=>path?.stops[i]?.direction||(path?.pivotIndex>=0?(i<=path.pivotIndex?'out':'back'):'');
+      const absent=p=>!partial||(report.fetchedAt>=p.observedAt&&leg(p.index)&&leg(p.index)===leg(nav.matchedIndex)&&
+        (p.side==='front'?p.index>nav.matchedIndex:p.index<nav.matchedIndex)&&
+        !report.fleet.some(row=>row.vehicleId===p.vehicle)&&!(fleet.positions||[]).some(row=>row.vehicleId===p.vehicle));
       const missing=prior.filter(p=>now>=p.observedAt&&now-p.observedAt<=180000&&
-        path?.stops[p.index]?.order===p.order&&!visible.some(v=>v.side===p.side||v.vehicle===p.vehicle));
+        path?.stops[p.index]?.order===p.order&&!visible.some(v=>v.side===p.side||v.vehicle===p.vehicle)&&absent(p));
       shown=visible.concat(missing.map(p=>({...p,age:Math.floor((now-p.observedAt)/1000)})));
     }
     return {ref,peers:shown,history:save?{key,rows:shown.filter(p=>!p.positionDisagreement).map(snapshot)}:null};
