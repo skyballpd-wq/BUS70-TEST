@@ -923,7 +923,7 @@
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8935">
 <link rel="stylesheet" href="./passenger-meter.css?v=8935">
-<link rel="stylesheet" href="./field-hub.css?v=8939">
+<link rel="stylesheet" href="./field-hub.css?v=8940">
 <link rel="stylesheet" href="./driver-times.css?v=8930">
 <link rel="stylesheet" href="./tap-feedback.css?v=8931">
 <link rel="stylesheet" href="./manager-live.css?v=8928">
@@ -1446,7 +1446,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.39
+    소신여객 통합 운행관리 TEST · v89.40
   </footer>
 
 </div>
@@ -1455,7 +1455,7 @@
   <script src="./manager-ocr.js?v=11"></script>
   <script src="./manager-print.js?v=8923"></script>
   <script src="./manager-dispatch-share.js?v=8927"></script>
-  <script src="./manager-time-photo.js?v=8939"></script>
+  <script src="./manager-time-photo.js?v=8940"></script>
   <script src="./manager-photo-panel.js?v=8924"></script>
 <script src="./login-korean.js"></script>
 <script src="./driver-install.js?v=8931"></script>
@@ -1464,14 +1464,14 @@
 <script src="./manager-replacement.js?v=8821"></script>
 <script src="./operations-notices.js?v=898"></script>
 <script src="./maintenance-board.js?v=895"></script>
-<script src="./field-inspection.js?v=8939"></script>
-<script src="./field-scan.js?v=8939"></script>
-<script src="./field-plan.js?v=8939"></script>
-<script src="./field-office.js?v=8939"></script>
-<script src="./field-staff.js?v=8939"></script>
-<script src="./field-clock-queue.js?v=8939"></script>
-<script src="./field-clock.js?v=8939"></script>
-<script src="./field-hub.js?v=8939"></script>
+<script src="./field-inspection.js?v=8940"></script>
+<script src="./field-scan.js?v=8940"></script>
+<script src="./field-plan.js?v=8940"></script>
+<script src="./field-office.js?v=8940"></script>
+<script src="./field-staff.js?v=8940"></script>
+<script src="./field-clock-queue.js?v=8940"></script>
+<script src="./field-clock.js?v=8940"></script>
+<script src="./field-hub.js?v=8940"></script>
 <script src="./driver-automation.js?v=8919"></script>
 <script src="./driver-recording.js?v=8913"></script>
 <script src="./passenger-meter.js?v=8935"></script>
@@ -1697,7 +1697,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.39";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.40";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -5055,7 +5055,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.39'
+    native:hasAndroidBridge,version:'89.40'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
