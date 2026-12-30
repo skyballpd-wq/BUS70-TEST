@@ -45,7 +45,13 @@
     });
     root.querySelectorAll('form').forEach(form=>{
       const id=form.dataset.id, feedback=form.hasAttribute('data-feedback');
-      form.oninput=e=>{if(id)d.reply.set(id,e.target.value);else if(e.target.dataset.control)d[e.target.dataset.control]=e.target.value;};
+      const target=form.querySelector('textarea[data-control]');
+      if(global.BusFieldVoice&&target){
+        const host=document.createElement('div');
+        target.after(host);
+        global.BusFieldVoice.mount(host,{target,active:()=>ctx.active()&&!ctx.busy()&&root.contains(form)});
+      }
+      form.oninput=e=>{if(!e.target.dataset.control)return;if(id)d.reply.set(id,e.target.value);else if(e.target.dataset.control)d[e.target.dataset.control]=e.target.value;};
       form.onsubmit=async e=>{
         e.preventDefault();
         const body=id?{post:id,text:d.reply.get(id)}:feedback?{title:badge(d.category)+d.subject.trim(),text:d.opinion}:{title:d.title,text:d.text};
@@ -72,6 +78,11 @@
       <div class="bf-scope"><label>영업소 · 노선<select data-f="route"></select></label><label><span data-f="dateText">운행일</span><input type="date" data-f="date"></label>
       <label>근무조<select data-f="shift"><option value="A">A조</option><option value="B">B조</option></select></label></div>
       <div class="bf-time"><span data-f="sync" role="status"></span><button type="button" data-f="refresh">새로고침</button></div>
+      <details class="bf-source" hidden><summary>내 업무 범위와 자료 출처</summary>
+      <p data-f="scopeNote"></p>
+      <p>노선·정류소는 공공데이터 API를 우선하고, 버스 위치·혼잡도는 경기버스정보의 수신값을 확인합니다. 휴대폰 GPS 기록은 별도로 표시합니다.</p>
+      <p>보호구역·단속 카메라·제한속도는 국토교통부·경찰청·지자체 자료에서 진행 방향과 적용 기간을 확인한 구간만 안내합니다.</p>
+      <p>확정 배차와 휴무가 우선입니다. 원장에 배차가 없으면 같은 노선·조의 기사 공유표에서 내 일정만 안내합니다. 표가 다르거나 시간이 비면 대조가 필요합니다.</p></details>
       <div class="bf-msg" hidden role="alert"></div><div class="bf-caption" hidden></div><div class="bf-main"></div>
     </div>`;
     document.body.append(panel);
@@ -91,6 +102,7 @@
     function clear(){
       clearTimeout(timer);epoch++;lastTransportFailure=false;current=null;reading=false;composing=false;revision='';lock(false);
       root.replaceChildren();caption.hidden=true;caption.textContent='';notice('');
+      item('scopeNote').textContent='';find('.bf-source').hidden=true;find('.bf-source').open=false;
       item('heading').textContent='현장 업무';item('sync').textContent='';
     }
     function close(){
@@ -106,6 +118,7 @@
     }
     function draw(data){
       current=data;
+      item('scopeNote').textContent=global.BusFieldSources?.policy(data)||'';find('.bf-source').hidden=preview||!item('scopeNote').textContent;
       item('heading').textContent=labels[data.role]+' · '+data.name;
       const scopeId=JSON.stringify([tab,data.office,data.route,data.date,data.shift,data.role]);
       if(tab!=='board'){
@@ -128,12 +141,13 @@
         }
         ctx.drafts.ref=data.reference;
         const p=data.plan;
-        if(data.role==='driver'&&!p.driver.length) text='기사 공유표 작성에서 사진 자동 입력 또는 직접 입력을 선택하세요. 순차·차량·기사·탕별 시각을 원본과 대조한 뒤 공유하세요. ';
+        if(data.role==='driver'&&!p.driver.length) text='기사 공유표 작성에서 사진·대화·직접 입력을 선택하세요. 순차·차량·기사·탕별 시각을 원본과 대조한 뒤 공유하세요. ';
         if(data.mySeq && p.status!=='conflict') text+='내 배차 · '+data.mySeq+'순　';
         if(p.planned)text+='원장에 예정 자료가 있습니다. ';
         if(p.priorManagerDiff)text+='관리자 입력 이후 확정 원장에 변경이 있습니다. ';
         text+=p.status==='matched'?'기사·관리자 일치 기록을 확인했습니다.':'상황판의 이름을 우선합니다. 공유표는 실제 운행기록에 반영되지 않습니다.';
         for(const loan of data.loans||[])text+=' '+loan.seq+'순 '+loan.trip+'탕부터 '+loan.vehicle+'호 → '+loan.offerVehicle+'호 대차 인수 확인. ';
+        if(data.role==='driver'&&!p.ledger&&data.mySeq&&['shared','matched'].includes(p.status))text+=' 업무를 닫고 같은 운행일을 조회하세요. 본인 시간표가 확인되면 내 운행에서 음성 안내를 쓸 수 있습니다.';
         global.BusFieldPlan.render(root,ctx);
       }else if(tab==='inspect'){
         if(data.fromShared)text='공유표 기준 차량입니다. 실제 탑승 차량을 확인한 뒤 점검하세요.';
