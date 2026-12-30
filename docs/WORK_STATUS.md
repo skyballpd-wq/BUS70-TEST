@@ -1,3 +1,9 @@
+## 2026-12-30 · Shift records · web 89.38
+
+- The field panel separates the selected service date from KST attendance, duty, driving, rest and optional commute timestamps. Totals are provisional. Personal commuting details stay out of the office view.
+- The last trip supports charging, no charge required, and maintenance handover. Record only completed work. The trip log and duty journal remain separately visible.
+- Use synthetic accounts for tests. Verify real devices, exceptions and office policy separately. Keep server code, employment records and credentials private.
+
 ## 2026-12-30 · Office coordination · web 89.37
 
 - Verified staff can use office-specific assignment, maintenance and vehicle handover requests, overnight parking confirmation, and employee feedback with comments. The field panel keeps approved driver submissions separate from dispatch records and shows confirmed loans by trip.

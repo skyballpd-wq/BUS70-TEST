@@ -87,3 +87,32 @@
 .bf-office .bo-park form{margin-bottom:0}
 .bf-office form>button{width:100%}
 @media(max-width:360px){.bf-wrap .bf-tabs{padding:0 3px}.bf-wrap .bf-tabs button{font-size:13px}.bf-feed .bf-feedback,.bf-feed .bf-compose,.bf-feed .bf-topic{padding:11px}.bf-office .bo-grid{grid-template-columns:1fr}}
+.bf-clock{line-height:1.55;padding:4px 0 12px;text-align:left;color:#17384b;font-variant-numeric:tabular-nums}
+.bf-clock .bc-head,.bf-clock .bc-state,.bf-clock li{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+.bf-clock :is(p,.bc-head span,.bc-state time){font-size:14px;color:#496273;margin:6px 0}
+.bf-clock .bc-head span{margin:0}
+.bf-clock .bc-date{background:#fff5dc;color:#84440b;padding:10px 12px;font-size:14px;border-radius:8px;margin-top:9px}
+.bf-clock .bc-card{background:#edf8f6;border:1px solid #b9dbd4;padding:12px 14px;border-radius:14px;margin-top:10px}
+.bf-clock .bc-state strong{font-size:19px;color:#075d57}
+.bf-clock .bc-buttons,.bf-clock .bc-end{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:10px 0 4px}
+.bf-clock .bc-end{margin-top:14px;border-top:1px solid #c2d9d6;padding-top:10px}
+.bf-clock label{display:grid;gap:5px;flex:2 1 158px;font-weight:650;font-size:14px;color:#284b61;margin:0;min-width:0}
+.bf-clock :is(button,select){font:inherit;font-size:16px;font-weight:700;margin:0;min-width:0;max-width:100%;width:auto;min-height:46px;height:auto;padding:9px;border:1px solid #006c68;box-shadow:none;border-radius:9px;background:#006c68;color:white;cursor:pointer;flex:1 1 auto}
+.bf-clock select,.bf-clock button:is([value=TO_WORK],[value=HOME],[value=END],[value=REST]){border-color:#9ebec9;color:#144662;background:#fff}
+.bf-clock select{width:100%;font-weight:500}
+.bf-clock .bc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:6px;margin:14px 0 8px}
+.bf-clock .bc-stats div{background:#f2f6f9;color:#17384b;border-radius:9px;padding:9px 10px}
+.bf-clock .bc-stats div:first-child{background:#163d55;color:white}
+.bf-clock dt{font-weight:600;font-size:13px}
+.bf-clock dd{font-weight:750;font-size:18px;margin:0}
+.bf-clock h3{font-size:17px;line-height:1.4;margin:19px 0 8px;color:#12384f}
+.bf-clock ol{padding:0;margin:0;list-style:none}
+.bf-clock li{padding:9px 0;border-top:1px solid #dbe5eb;font-size:15px}
+.bf-clock li span{text-align:right}
+.bf-clock li time{font-size:14px;white-space:nowrap}
+.bf-clock details{padding:0 12px;border:1px solid #c8dbe2;border-radius:12px;margin-top:10px}
+.bf-clock summary{cursor:pointer;padding:10px 0;list-style-position:inside;font-weight:750}
+.bf-clock summary .bc-state{margin-top:3px;font-weight:400}
+.bf-clock summary .bc-state strong{font-size:15px}
+.bf-clock summary .bc-state time{margin:0}
+@media(max-width:460px){.bf-wrap .bf-tabs:has([data-tab=clock]) button{white-space:normal;overflow-wrap:anywhere;padding:6px 2px;line-height:1.25;min-height:50px}.bf-clock .bc-card{padding:11px}.bf-clock .bc-end label{flex-basis:154px}}

@@ -3,7 +3,7 @@
   'use strict';
   const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
   const labels={driver:'기사',manager:'소장',master:'마스터',center:'정비부'};
-  const tabs={inspect:'차량 점검',plan:'배차 공유',office:'협조·차박',board:'게시판·의견'};
+  const tabs={inspect:'차량 점검',clock:'근무 기록',plan:'배차 공유',office:'협조·차박',board:'게시판·의견'};
   const categories=['불편 사항','오류 신고','개선 제안','사용 후기'];
   const badge=category=>'[앱 의견 · '+category+'] ';
   const isFeedback=p=>categories.some(c=>String(p.title).startsWith(badge(c)));
@@ -69,7 +69,7 @@
     panel.innerHTML=`<div class="bf-wrap">
       <div class="bf-top"><div><small>${preview?'가상 자료 · 저장 및 전송 없음':'BUS70　/　현장 업무'}</small><strong data-f="heading">업무 선택</strong></div><button data-f="close" type="button">닫기</button></div>
       <div class="bf-tabs">${Object.entries(tabs).map(([t,k])=>`<button type="button" data-tab="${t}">${k}</button>`).join('')}</div>
-      <div class="bf-scope"><label>영업소 · 노선<select data-f="route"></select></label><label>운행일<input type="date" data-f="date"></label>
+      <div class="bf-scope"><label>영업소 · 노선<select data-f="route"></select></label><label><span data-f="dateText">운행일</span><input type="date" data-f="date"></label>
       <label>근무조<select data-f="shift"><option value="A">A조</option><option value="B">B조</option></select></label></div>
       <div class="bf-time"><span data-f="sync" role="status"></span><button type="button" data-f="refresh">새로고침</button></div>
       <div class="bf-msg" hidden role="alert"></div><div class="bf-caption" hidden></div><div class="bf-main"></div>
@@ -97,7 +97,12 @@
       if(panel.open)panel.close();
     }
     function reset(){close();options=null;button.hidden=true;}
-    function start(o){reset();if(o){options=o;button.hidden=false;}}
+    function start(o){
+      reset();
+      if(o){options=o;button.hidden=false;
+        find('[data-tab="clock"]').hidden=!!o.center||preview||!global.BusFieldClock;
+      }
+    }
     function draw(data){
       current=data;
       item('heading').textContent=labels[data.role]+' · '+data.name;
@@ -132,6 +137,10 @@
         if(data.fromShared)text='공유표 기준 차량입니다. 실제 탑승 차량을 확인한 뒤 점검하세요.';
         else if(data.role==='driver'&&!data.myVehicles?.length)text='배차 공유에서 내 노선의 상황판과 시간표를 직접 등록할 수 있습니다.';
         global.BusFieldInspection.render(root,ctx);
+      }else if(tab==='clock'){
+        const day=data.clock?.openDate;
+        if(day)text=day+'에 진행 중인 근무가 있습니다. 해당 배차일과 조를 선택하세요.';
+        global.BusFieldClock.render(root,ctx);
       }else if(tab==='office'){
         global.BusFieldOffice.render(root,ctx);
       }else board(root,ctx);
@@ -196,11 +205,13 @@
     function change(t){
       if(writing)return;
       clear();tab=t;nav.forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.tab===t)));
+      item('dateText').textContent=t==='clock'?'배차일':'운행일';
+      if(t==='clock'&&options.driver&&!item('date').value)item('date').value=serviceDate();
       find('.bf-scope').hidden=t==='board';panel.scrollTop=0;sync();
     }
     function open(t){
       if(!options||writing)return;
-      item('date').value=serviceDate();
+      item('date').value=options.selectedDate?.()||serviceDate();
       item('shift').value=options.shift==='A'?'A':'B';
       if(!panel.open)panel.showModal();
       change(t||'inspect');
