@@ -117,7 +117,7 @@ for(const [input,kind] of [
 for(const file of ['index.html','sw.js']){
   const src=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   for(const asset of ['passenger-meter.js','passenger-meter.css','driver-headway.js','driver-cockpit.js','driver-viewport.css']){
-    const version='8935';
+    const version=asset==='driver-cockpit.js'?'8943':'8935';
     assert(src.includes('./'+asset+'?v='+version),file+' missing '+asset);
   }
   if(file==='index.html')assert(src.indexOf('passenger-meter.js')<src.indexOf('driver-headway.js'));

@@ -268,7 +268,9 @@
     const labels=[['앞',number('front'),'#2563eb'],['내 차',0,'#7c3aed'],['뒤',number('rear'),'#c25916']];
     if(dots.length)labels.push(['기타',dots.length,fleetColor]);
     const key=labels.map(v=>v[1]).join(',');
-    if(host.dataset.fleetKey!==key){
+    if(!host.ownerDocument?.createElement||!host.replaceChildren||!host.dataset){
+      host.textContent=labels.map(([word,n])=>word+(n?' '+n+'대':'')).join(' · ');
+    }else if(host.dataset.fleetKey!==key){
       host.dataset.fleetKey=key;host.style.gap='clamp(5px,2vw,12px)';host.style.flexWrap='wrap';
       host.replaceChildren(...labels.map(([word,count,color])=>{
         const item=host.ownerDocument.createElement('span');

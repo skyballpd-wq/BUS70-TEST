@@ -3328,7 +3328,7 @@
     const volume=result.mediaVolume===undefined?'':' · 미디어 '+result.mediaVolume+'/'+result.mediaMax;
     const alarm=result.alarmVolume===undefined?'':' · 알람음 '+result.alarmVolume+'/'+result.alarmMax;
     const connected=Array.isArray(result.connectedOutputs)&&result.connectedOutputs.length?' · 연결 장치: '+result.connectedOutputs.join(', '):'';
-    const boost={ready:' · 시험 당시 강조 연결(+6 dB)',off:' · 시험 당시 강조 꺼짐',unsupported:' · 기기 강조 미지원, 기본 음성 사용'}[result.speechBoostState]||'';
+    const boost={ready:' · 시험 당시 강조 처리 연결(+6 dB)',off:' · 시험 당시 음성 강조 꺼짐',unsupported:' · 기기 강조 미지원, 기본 음성 재생'}[result.speechBoostState]||'';
     return '최근 음성 시험 · '+(result.versionCode?'앱 '+result.versionCode+' · ':'')+phase+volume+alarm+boost+(reasons[result.reason]?' · '+reasons[result.reason]:'')+connected+(result.communicationMode?' · 통화용 오디오 모드':'');
   }
   function renderVoiceTestStatus(){const status=document.getElementById('driverVoiceTestResult');if(status){status.hidden=!voiceTestStatus;status.textContent=voiceTestStatus;}}
@@ -3581,7 +3581,8 @@
         paused:!locationTrackingActive||localStorage.getItem(driverLocationPreference())==="N"||!running};
       const view=Bus70Cockpit.reception(path,liveFleet,navigation,scope,at,typeof headwayState==="undefined"?null:headwayState.history);
       const peers=view.peers,ref=view.ref,plan=Bus70Cockpit.ringPlan(context.trip,path);
-      const others=!currentRole&&authToken&&currentDriverId&&liveFleet.requestScope===driverLiveRequestScope()
+      const others=typeof currentRole!=="undefined"&&!currentRole&&typeof authToken!=="undefined"&&authToken&&
+        typeof currentDriverId!=="undefined"&&currentDriverId&&liveFleet.requestScope===driverLiveRequestScope()
         ?Bus70Cockpit.fleetDots(path,liveFleet,navigation,scope,at,peers,plan,lastSchedule.routeProfile?.stops):[];
       updateHeadwayCards(context,navigation,peers);
       if(typeof headwayState!=="undefined")headwayState.history=view.history;
