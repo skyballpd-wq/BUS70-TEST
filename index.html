@@ -923,7 +923,7 @@
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8935">
 <link rel="stylesheet" href="./passenger-meter.css?v=8935">
-<link rel="stylesheet" href="./field-hub.css?v=8936">
+<link rel="stylesheet" href="./field-hub.css?v=8937">
 <link rel="stylesheet" href="./driver-times.css?v=8930">
 <link rel="stylesheet" href="./tap-feedback.css?v=8931">
 <link rel="stylesheet" href="./manager-live.css?v=8928">
@@ -993,6 +993,7 @@
         로그인
       </button>
 
+      <button type="button" class="secondary" id="busStaffLogin" aria-haspopup="dialog" hidden>소장 · 정비 직원 코드 로그인</button>
       <div class="bus70-help"><a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/#login" rel="noopener noreferrer" target="_blank">로그인 영상</a> · <a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/#install" rel="noopener noreferrer" target="_blank">기기별 설치 영상</a> · <a href="https://sosin-bus70.modest-calf-5388.chatgpt.site/BUS70-Guide.pdf" rel="noopener noreferrer" target="_blank">안내서 PDF</a></div>
       <div id="message" class="message"></div>
       <details id="signupPanel" class="signup-panel">
@@ -1019,7 +1020,7 @@
     </section>
 
 
-    <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button type="button" id="busFieldOpen" aria-haspopup="dialog" hidden>현장 업무</button><button type="button" id="driverInstallMenu" hidden>설치 안내</button><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
+    <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button type="button" id="busFieldOpen" aria-haspopup="dialog" hidden>현장 업무</button><button id="busStaffAdmin" type="button" aria-haspopup="dialog" hidden>영업소 직원 관리</button><button type="button" id="driverInstallMenu" hidden>설치 안내</button><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
     <dialog id="driverInstallDialog" aria-labelledby="driverInstallTitle" aria-describedby="driverInstallHelp">
       <h2 id="driverInstallTitle"></h2>
       <p id="driverInstallHelp"></p>
@@ -1445,7 +1446,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.36
+    소신여객 통합 운행관리 TEST · v89.37
   </footer>
 
 </div>
@@ -1463,9 +1464,11 @@
 <script src="./manager-replacement.js?v=8821"></script>
 <script src="./operations-notices.js?v=898"></script>
 <script src="./maintenance-board.js?v=895"></script>
-<script src="./field-inspection.js?v=8936"></script>
-<script src="./field-plan.js?v=8936"></script>
-<script src="./field-hub.js?v=8936"></script>
+<script src="./field-inspection.js?v=8937"></script>
+<script src="./field-plan.js?v=8937"></script>
+<script src="./field-office.js?v=8937"></script>
+<script src="./field-staff.js?v=8937"></script>
+<script src="./field-hub.js?v=8937"></script>
 <script src="./driver-automation.js?v=8919"></script>
 <script src="./driver-recording.js?v=8913"></script>
 <script src="./passenger-meter.js?v=8935"></script>
@@ -1691,7 +1694,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.36";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.37";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1810,7 +1813,15 @@
     document.getElementById("workChangeDate").value = calendarDateInSeoul();
     document.getElementById("incidentDate").value = calendarDateInSeoul();
     document.getElementById("adjustmentDate").value = calendarDateInSeoul();
+    if(globalThis.BusStaff) staffPanel?.admin(Boolean(verified && authToken && currentRole==="MASTER"));
     globalThis.BusFieldHub && busField?.start(verified && authToken ? {driver:!currentRole,shift:driver.shift} : null);
+    if (verified && driver.officeLimited && (currentRole==="MANAGER"||currentRole==="CENTER")) {
+      ["managerWorkspace","managerContactsPanel","replacementPanel","noticeManagerPanel","noticeInbox","managerPanel","masterAdminPanel","centerPanel"].forEach(id=>document.getElementById(id).hidden=true);
+      document.body.classList.remove("manager-layout");
+      managerShareVerified=false;
+      if(globalThis.BusFieldHub)busField?.open(currentRole==="MANAGER"?"plan":"inspect");
+      return;
+    }
     installGuide.start(verified && authToken ? currentDriverId : "", currentRole);
     if(!verified)return;
     globalThis.pilotDevices?.start();
@@ -1892,6 +1903,7 @@
   }
 
   function clearLocalAuth() {
+    if(globalThis.BusStaff) staffPanel?.reset();
     globalThis.BusFieldHub && busField?.reset();
     managerShareVerified=false;
     clearDispatchShare();
@@ -1979,7 +1991,8 @@
   }
 
   async function logout() {
-    const token = authToken;
+    const token = (globalThis.BusStaff && officeToken) || authToken;
+    if(globalThis.BusStaff){officeToken="";clearTimeout(officeExpiry);}
     showLoginScreen();
     document.getElementById("driverName").value = "";
     document.getElementById("empId").value = "";
@@ -2050,6 +2063,8 @@
   }
 
   function acceptLogin(data, requestedDate, remember) {
+    if(globalThis.BusStaff && officeToken)return;
+    if(globalThis.BusStaff)staffPanel?.reset();
     Bus70Signup.clear();
     ++authRequestId;
     authToken = data.token || "";
@@ -4986,7 +5001,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.36'
+    native:hasAndroidBridge,version:'89.37'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
@@ -5138,9 +5153,36 @@
     fireDriverAlert("음성 시험","음성 시험입니다. 안내가 들리는지 확인해 주세요.");
     document.getElementById("alertStatus").textContent="휴대폰 음량을 확인하세요. 화면을 닫은 상태의 알람 시험은 아닙니다.";
   });
+  // Staff codes and scoped session tokens are memory-only. The server chooses the office.
+  let officeToken="", officeExpiry;
+  const staffPanel=globalThis.BusStaff?.create({
+    button:document.getElementById("busStaffLogin"),adminButton:document.getElementById("busStaffAdmin"),
+    request:body=>apiPost(body.action==="session"?{...body,token:authToken}:body,30000),
+    open:staff=>{
+      if(authToken || officeToken || document.getElementById("loginSection").hidden)return;
+      ++authRequestId;
+      officeToken=staff.token;
+      document.getElementById("loginSection").hidden=true;
+      document.getElementById("sessionBar").hidden=false;
+      document.getElementById("sessionGreeting").textContent=staff.office+" · "+(staff.role==="manager"?"소장":"정비")+" · "+staff.name;
+      document.getElementById("empId").value="";
+      busField.start({driver:false,shift:staff.shift});
+      busField.open(staff.role==="manager"?"plan":"inspect");
+      clearTimeout(officeExpiry);
+      officeExpiry=setTimeout(()=>{if(officeToken===staff.token)logout();},12*3600000);
+    }
+  });
+  if(staffPanel&&globalThis.BusFieldHub)document.getElementById("busStaffLogin").hidden=false;
   const busField = globalThis.BusFieldHub?.create({
     button:document.getElementById("busFieldOpen"),serviceDate:serviceDateInSeoul,
-    request:args=>apiPost({...args,action:"session",operation:"field36",token:authToken},30000)
+    request:async args=>{
+      const token=officeToken||authToken;
+      const data=await apiPost({...args,action:"session",operation:"field36",token},30000);
+      if(token && officeToken===token && data?.error==="AUTH_REQUIRED"){
+        officeToken="";clearTimeout(officeExpiry);showLoginScreen("직원 인증이 종료되었습니다. 다시 로그인하세요.");
+      }
+      return data;
+    }
   });
   const installGuide = Bus70DriverInstall.init({
     native: () => hasAndroidBridge() || hasNativeLocationBridge(),
@@ -5161,7 +5203,7 @@
   // 로그인 요청 자체가 서버 연결 확인을 겸해 Apps Script 중복 대기를 줄입니다.
   setApiState("", "로그인 시 서버 연결을 확인합니다.");
   restoreRememberedDriver().finally(()=>Bus70Signup.start({
-    api:body=>apiPost(body),today:calendarDateInSeoul,loggedIn:()=>Boolean(authToken),token:()=>authToken,role:()=>currentRole,
+    api:body=>apiPost(body),today:calendarDateInSeoul,loggedIn:()=>Boolean(authToken||officeToken),token:()=>authToken,role:()=>currentRole,
     accept:acceptLogin,updated:()=>loadMasterAdmin()
   }));
 
