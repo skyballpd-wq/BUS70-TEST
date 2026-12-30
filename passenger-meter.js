@@ -7,6 +7,14 @@
 })(typeof window==='object'?window:this,function(){
   'use strict';
   const levels=['','여유','보통','혼잡','매우혼잡'];
+  // Four ordinal GBIS categories on a five-person strip. These are visual
+  // steps only. They never enter the ten-rider count scale or seat arithmetic.
+  const gradeIcons=[0,1,2,4,5];
+  function gradeCode(value){
+    if(typeof value==='string')value=value.trim();
+    return typeof value==='string'&&/^[1-4]$/.test(value)?Number(value):
+      Number.isInteger(value)&&value>=1&&value<=4?value:null;
+  }
   const integer=v=>{
     const n=typeof v==='string'&&/^\d+$/.test(v.trim())?Number(v):v;
     return Number.isSafeInteger(n)&&n>=0?n:null;
@@ -42,10 +50,10 @@
       return {kind:'count',count,fills,label:count+'명',
         description:'현재 탑승 '+count+'명 · 한 칸 10명 · 50명 기준'+(count>50?' · 기준 초과 '+(count-50)+'명':'')};
     }
-    const level=levels[integer(v.crowded)];
+    const grade=gradeCode(v.crowded),level=levels[grade];
     if(level){
       if(!timely(snapshot,now))return unknown('stale');
-      return {kind:'grade',count:null,fills:[],label:level,description:'경기버스정보 혼잡 등급 '+level+' · 탑승 인원 미확인'};
+      return {kind:'grade',grade,count:null,fills:[],label:level,description:'경기버스정보 혼잡 등급 '+level+' · 탑승 인원 미확인'};
     }
     return unknown(reason);
   }
@@ -59,15 +67,16 @@
     wrap.title=reading.description;
     wrap.setAttribute('role','img');
     wrap.setAttribute('aria-label',reading.description);
-    const measured=reading.kind==='count';
+    const measured=reading.kind==='count',graded=reading.kind==='grade';
+    if(graded)wrap.dataset.grade=String(reading.grade);
     if(measured||showUnmeasured){
       const people=doc.createElement('span');
-      // Keep a visual anchor on driver cards without suggesting a head count.
-      // A verified zero has solid grey silhouettes, data-fill=0 and "0명".
+      // Only measured counts expose data-fill. Missing grades stay hollow.
       people.className=measured?'passenger-meter bus70-people':'bus70-unmeasured bus70-people';
       people.setAttribute('aria-hidden','true');
       const svg=tag=>doc.createElementNS('http://www.w3.org/2000/svg',tag);
-      for(const percent of measured?reading.fills:Array(5).fill(null)){
+      for(let i=0;i<5;i++){
+        const percent=measured?reading.fills[i]:null;
         const person=svg('svg'),outline=svg('path');
         person.setAttribute('viewBox','0 0 12 22');
         person.setAttribute('width','10');
@@ -76,6 +85,8 @@
         if(measured){
           person.setAttribute('data-fill',String(percent));
           outline.setAttribute('fill','#ced9e2');
+        }else if(graded&&i<gradeIcons[reading.grade]){
+          outline.setAttribute('fill','currentColor');
         }else{
           outline.setAttribute('fill','none');
           outline.setAttribute('stroke','#586f86');
@@ -104,5 +115,5 @@
   function render(doc,vehicle,now,fallbackFetchedAt){
     return renderModel(doc,model(vehicle,now,fallbackFetchedAt));
   }
-  return {model,render,renderModel};
+  return {model,render,renderModel,gradeCode};
 });

@@ -103,11 +103,12 @@ for(const [input,kind] of [
   assert(!people.className.includes('passenger-meter'));
   assert.doesNotMatch(label.textContent,/\d/);
   if(kind==='grade')assert.match(fallback.attributes['aria-label'],/혼잡 등급 혼잡 · 탑승 인원 미확인/);
-  for(const icon of people.children){
+  for(const [index,icon] of people.children.entries()){
     assert.equal(icon.attributes['data-fill'],undefined);
     assert.equal(icon.children.length,1);
-    assert.equal(icon.children[0].attributes.fill,'none');
-    assert(icon.children[0].attributes.stroke);
+    const active=kind==='grade'&&index<4;
+    assert.equal(icon.children[0].attributes.fill,active?'currentColor':'none');
+    if(!active)assert(icon.children[0].attributes.stroke);
   }
   const zero=card({passengerCount:0});
   assert.equal(zero.children[1].textContent,'0명');
@@ -115,8 +116,8 @@ for(const [input,kind] of [
 }
 for(const file of ['index.html','sw.js']){
   const src=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-  for(const asset of ['passenger-meter.js','passenger-meter.css','driver-headway.js','driver-cockpit.js']){
-    const version=asset==='passenger-meter.css'?'8928':'8933';
+  for(const asset of ['passenger-meter.js','passenger-meter.css','driver-headway.js','driver-cockpit.js','driver-viewport.css']){
+    const version='8935';
     assert(src.includes('./'+asset+'?v='+version),file+' missing '+asset);
   }
   if(file==='index.html')assert(src.indexOf('passenger-meter.js')<src.indexOf('driver-headway.js'));

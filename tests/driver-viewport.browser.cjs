@@ -150,11 +150,14 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
      return r.width>0&&r.height>0&&r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1&&
       style.visibility==='visible'&&Number(style.opacity)>0;
     };
-    const measured=n.dataset.kind==='count';
+    const measured=n.dataset.kind==='count',graded=n.dataset.kind==='grade';
+    const lit=graded?[0,1,2,4,5][Number(n.dataset.grade)]:0;
+    const ink=getComputedStyle(n).color;
     return [n.dataset.kind,icons.length,inside(n)&&n.scrollWidth<=n.clientWidth+1&&icons.every(inside),
-     icons.every(i=>measured?i.hasAttribute('data-fill'):i.closest('.bus70-unmeasured')!==null&&
-      !i.hasAttribute('data-fill')&&i.children.length===1&&i.firstElementChild.getAttribute('fill')==='none'&&
-      i.firstElementChild.hasAttribute('stroke'))];
+     icons.every((i,j)=>measured?i.hasAttribute('data-fill'):i.closest('.bus70-unmeasured')!==null&&
+      !i.hasAttribute('data-fill')&&i.children.length===1&&(j<lit?
+       getComputedStyle(i.firstElementChild).fill===ink:
+       i.firstElementChild.getAttribute('fill')==='none'&&i.firstElementChild.hasAttribute('stroke')))];
    }));
    assert.deepEqual(rows,[[front,5,true,true],[rear,5,true,true]],'passenger rows '+width+'x'+height);
   };
@@ -250,9 +253,15 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   const load=page.locator('#driverPlannedGaps .front .headway-crowding');
   assert.equal(await load.innerText(),'혼잡','grade is preserved without inferring a number of passengers');
   assert.equal(await load.locator('.passenger-meter').count(),0);
-  await page.evaluate(()=>{liveFleet.crossCheck.fleet[2].crowded=4;updateDriverLiveDashboard();});
-  assert.equal(await load.innerText(),'매우혼잡');
-  await checkPeople('grade','grade');
+  const colors=new Set();
+  for(const [code,label,lit] of [['1','여유',1],[2,'보통',2],['3','혼잡',4],[4,'매우혼잡',5]]){
+   await page.evaluate(value=>{liveFleet.crossCheck.fleet[2].crowded=value;updateDriverLiveDashboard();},code);
+   assert.equal(await load.innerText(),label);
+   assert.equal(await load.locator('svg path[fill="currentColor"]').count(),lit);
+   colors.add(await load.evaluate(n=>getComputedStyle(n).color));
+   await checkPeople('grade','grade');
+  }
+  assert.equal(colors.size,4,'each GBIS grade has a distinct colour');
   await page.evaluate(()=>{delete liveFleet.crossCheck.fleet[2].crowded;updateDriverLiveDashboard();});
   assert.equal(await load.innerText(),'혼잡 미수신');
   await checkPeople('unknown','grade');
