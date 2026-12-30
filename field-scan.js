@@ -24,9 +24,13 @@
         const values=slice.map(c=>{
           if(!present(c))return '';
           total++;
-          const value=reader.clock(c.hour,c.minute,'',last);
+          const value=c.uncertain?'':reader.clock(c.hour,c.minute,'',last);
           if(value){
             const minutes=reader.minutes(value);
+            if(minutes-last>420 && last!==209){
+              trip.flags.push('오전·오후 확인');
+              return '';
+            }
             if(minutes-last>240 && last!==209)trip.flags.push('시각 간격');
             last=minutes;
             recognized++;
@@ -45,6 +49,15 @@
         }else{
           labels.forEach((key,j)=>{trip[key]=values[j]||'';});
           if(values.some(v=>!v))trip.flags.push('빈칸');
+          if(values.every(Boolean)){
+            // A special end-of-service checkpoint can occupy the physical
+            // turnaround column. A highly asymmetric pair needs source review.
+            const [a,b,c]=values.map(reader.minutes);
+            if(Math.max(c-b,b-a)>3.5*Math.min(c-b,b-a)){
+              trip.turn='';
+              trip.flags.push('회차·기준지 구분 확인');
+            }
+          }
         }
         if(trip.no!==row.trips.length+1)trip.flags.push('앞 탕 누락');
         trip.flags=[...new Set(trip.flags)];
@@ -81,7 +94,17 @@
       row.timeQuestion=item.question||'';
       const byNumber=new Map(row.trips.map(t=>[+t.no,t]));
       if(byNumber.size!==row.trips.length)throw Error('현재 초안에 중복된 탕이 있습니다.');
-      for(const t of item.trips)byNumber.set(t.no,t);
+      for(const t of item.trips){
+        const prev=byNumber.get(t.no), next=copy(t);
+        const kept=[];
+        // An unreadable field is never an instruction to delete a saved time.
+        for(const key of labels)if(!next[key]&&prev?.[key]){
+          next[key]=prev[key];
+          kept.push({start:'출발',turn:'회차',end:'도착'}[key]);
+        }
+        if(kept.length)next.flags=[...(next.flags||[]),kept.join('·')+' 기존 시각 유지 · 원본 대조'];
+        byNumber.set(t.no,next);
+      }
       if([...byNumber.keys()].some(n=>!item.trips.some(t=>t.no===n)))
         row.timeQuestion='사진에 없는 기존 탕 유지 · 대조 필요';
       row.trips=[...byNumber.values()].sort((a,b)=>a.no-b.no);
@@ -181,27 +204,51 @@
   }
   function identify(glyphs,candidates,fonts){
     if(!glyphs.length||glyphs.includes(null))return '';
+    const digits=candidates.length&&/^\d+$/.test(candidates[0][1]);
     const ranking=[];
     for(const [id,text] of candidates){
       if(text.length!==glyphs.length)continue;
-      const errors=glyphs.map((g,i)=>Math.min(...(fonts.get(text[i])||[]).map(p=>compare(g,p))));
+      const errors=glyphs.map((g,i)=>{
+        // Narrow sans-serif 1 frequently has no lower bar.
+        if(digits&&g[dim*dim]<1.04)return text[i]==='1'&&g[dim*dim]>.5 ? .07 : .34;
+        return Math.min(...(fonts.get(text[i])||[]).map(p=>compare(g,p)));
+      });
       if(errors.some(e=>!Number.isFinite(e)))continue;
       ranking.push({id,score:errors.reduce((s,e)=>s+e,0)/errors.length,peak:Math.max(...errors)});
     }
     ranking.sort((a,b)=>a.score-b.score);
     const [winner,other]=ranking;
-    if(!winner||winner.score>.204||winner.peak>.28||other&&other.score-winner.score<.012)return '';
+    if(!winner||winner.score>(digits ? .136 : .204)||winner.peak>.28||other&&other.score-winner.score<(digits ? .008 : .012))return '';
     return winner.id;
   }
 
   function strip(image,axis,x,unit,kind) {
     const {w,h,g}=image;
     const names=kind!=='vehicle';
-    const base={vehicle:2.8,A:-.65,B:5.85}[kind];
+    const base={vehicle:2.67,A:-.65,B:5.75}[kind];
     const width=Math.round(unit*.72), height=Math.round(unit*(names?1.93:1.95));
+    // Spare-vehicle plates often use red text on a blue background.
+    // Luminance alone can collapse the two into a uniform grey rectangle.
+    let blue=0,red=0;
+    if(!names&&image.color){
+      for(let row=10;row<23;row++)for(let col=-2;col<=2;col++){
+        const y=Math.round(axis.at(x)+row*unit/10),xx=Math.round(x+col*unit/10-axis.slope*(y-axis.at(x)));
+        if(xx<0||xx>=w||y<0||y>=h)continue;
+        const p=(y*w+xx)*4;
+        if(image.color[p+2]-image.color[p]>55)blue++;
+        if(image.color[p+2]<image.color[p])red++;
+      }
+    }
     const px=(dx,y)=>{
       const xx=Math.round(x+dx-axis.slope*(y-axis.at(x)));
-      return xx<0||xx>=w||y<0||y>=h?0:g[y*w+xx];
+      if(xx<0||xx>=w||y<0||y>=h)return 0;
+      if(blue>25){
+        const p=(y*w+xx)*4,c=image.color;
+        // Boost faded red ink when even its darkest strokes have a blue cast.
+        const value=red<3 ? 50+1.5*c[p+2]-2*c[p] : 100+c[p+2]-c[p];
+        return Math.min(230,Math.max(0,value));
+      }
+      return g[y*w+xx];
     };
     // Find the bright rectangular plate and adjust for local perspective.
     const predicted=Math.round(axis.at(x)+base*unit);
@@ -234,52 +281,129 @@
         -bright(y+1)-bright(y+sample)-bright(y+2*sample)-Math.abs(y-predicted)/unit;
       if(score>edge){edge=score;bottom=y;}
     }
-    const start=bottom-Math.max(1,Math.round(unit*.055))-height;
-    const data=[];
-    for(let j=0;j<height;j++)for(let i=0;i<width;i++)data.push(px(dx+i-half,start+j));
+    // The top of each tag contains an emblem or the portrait edge.
+    // Estimate character bands upwards from the lower border instead of
+    // treating that decoration as a fourth character.
+    const start=bottom-Math.round(unit*2.00);
+    const data=[],pad=Math.max(0,Math.round((width-unit*(names ? .59 : .46))/2));
+    for(let j=0;j<bottom-start;j++)for(let i=pad;i<width-pad;i++)data.push(px(dx+i-half,start+j));
     const sorted=data.slice().sort((a,b)=>a-b);
-    const light=sorted[Math.floor(sorted.length*.78)],dark=sorted[Math.floor(sorted.length*.08)];
+    const light=sorted[Math.floor(sorted.length*(blue>25 ? (red<3 ? .82 : .68) : .78))],
+      dark=sorted[Math.floor(sorted.length*(blue>25 ? .02 : .07))];
     if(light-dark<41||light<118)return {visible:true,glyphs:[]};
     const ink=data.map(v=>Math.min(1,Math.max(0,(light-v)/(light-dark))));
-    const ranges=[];
-    let from=null;
-    for(let j=0;j<=height;j++){
+    const W=width-2*pad, H=bottom-start;
+    const rows=Array.from({length:H},(_,j)=>{
       let strokes=0;
-      if(j<height)for(let i=0;i<width;i++)if(ink[j*width+i]>.53)strokes++;
-      if(strokes>=Math.max(1,Math.floor(width*.08))){
-        if(from===null)from=j;
-      }else if(from!==null){
-        if(j-from>unit*.075)ranges.push([from,j]);
-        from=null;
+      for(let i=0;i<W;i++)if(ink[j*W+i]>.52)strokes++;
+      return strokes;
+    });
+    const ranges=[], glyphs=[];
+    // Taller type with a large bottom margin may produce three clean bands.
+    // Accept those directly if their centre spacing fits the tag grid.
+    let edgeRow=-1;
+    for(let y=0;y<=H;y++){
+      if(rows[y]>=Math.max(1,Math.round(unit*.038))){
+        if(edgeRow===-1)edgeRow=y;
+      }else if(edgeRow!==-1){
+        if(y-edgeRow>=unit*.1)ranges.push([edgeRow,y]);
+        edgeRow=-1;
       }
     }
-    if(ranges.length&&ranges[0][0]===0&&ranges[0][1]<unit*.16)ranges.shift();
-    // Rejoin Korean component strokes that are separated by a narrow gap.
-    while(ranges.length>3){
-      let index=-1,cost=Infinity;
-      for(let j=1;j<ranges.length;j++){
-        const span=ranges[j][1]-ranges[j-1][0],gap=ranges[j][0]-ranges[j-1][1];
-        if(span<unit*.72&&gap+span*.16<cost){index=j;cost=gap+span*.16;}
-      }
-      if(index<0)break;
-      ranges[index-1][1]=ranges[index][1];ranges.splice(index,1);
+    if(ranges.length===3&&ranges.every(([a,b],i)=>{
+      const center=(H-(a+b)/2)/unit;
+      return b-a>unit*.28&&b-a<unit*.55&&center>.18+(2-i)*.54&&center<.7+(2-i)*.54;
+    })){
+      for(const [a,b] of ranges)glyphs.push(feature(ink.slice(a*W,b*W),W,b-a));
+      return {visible:true,glyphs};
     }
-    const glyphs=ranges.filter(([a,b])=>b-a>unit*.20&&b-a<unit*.76)
-      .map(([a,b])=>feature(ink.slice(a*width,b*width),width,b-a));
+    const radius=Math.round(unit*(names ? .212 : .171));
+    for(let k=2;k>=0;k--){
+      const center=H-unit*(.298+k*.54);
+      let best=-Infinity,top=0;
+      for(let j=Math.round(center-unit*.16)-radius;j<=center+unit*.16-radius;j++){
+        let score=0;
+        for(let r=-2;r<2*radius+2;r++){
+          const value=Math.min(1,(rows[j+r]||0)/(.17*unit));
+          score+=r<0||r>=2*radius?-value:value;
+        }
+        score-=Math.abs(j+radius-center)*.20;
+        if(score>best){best=score;top=j;}
+      }
+      if(best<radius*.64)continue;
+      let a=Math.max(0,top), b=Math.min(H,top+2*radius);
+      while(a>0&&rows[a-1]>=2&&top-a<unit*.04)a--;
+      while(b<H&&rows[b]>=2&&b-top-2*radius<unit*.04)b++;
+      glyphs.push(feature(ink.slice(a*W,b*W),W,b-a));
+    }
     return {visible:true,glyphs};
+  }
+
+  // Narrow the strip to its continuous red centre. Nearby route labels and
+  // holders can be the same colour, but are separated by gaps or lack plates.
+  function slots(img,axis,count){
+    const {w,h,g,color}=img;
+    const approx=(axis.end-axis.start)/count;
+    const radius=Math.max(4,Math.round(approx*.35));
+    const red=new Float32Array(w);
+    const light=new Float32Array(w);
+    let a=0,b=0,x0=-1,last=-1;
+    for(let x=axis.start;x<axis.end&&x<w;x++){
+      const y0=Math.round(axis.at(x));
+      for(let y=y0-radius;y<=y0+radius;y++){
+        const k=(y*w+x)*4,r=color[k],u=color[k+1],v=color[k+2];
+        if(r>67&&r-u>36&&r-v>21&&r>1.36*u&&u<159)red[x]+=1/(radius*2+1);
+      }
+      if(red[x]>.2){
+        if(x0<0||x-last>Math.max(.29*approx,7))x0=x;
+        last=x;
+        if(x-x0>b-a){a=x0;b=x+1;}
+      }
+      const top=Math.round(y0+approx*.76),bottom=Math.min(h,Math.round(y0+approx*2.34));
+      for(let y=top;y<bottom;y++){
+        const x1=Math.round(x-axis.slope*(y-y0));
+        if(x1>=0&&x1<w)light[x]+=Math.max(0,Math.min(1,(g[y*w+x1]-90)/80))/(bottom-top);
+      }
+    }
+    if(b-a<w*.32)throw Error('노선별로 순번 띠가 모두 보이게 촬영하세요.');
+    // Fit successive plate centres to a gently varying pitch. A clamp at
+    // either end can occupy a complete slot. Require evidence in the image
+    // before trimming it, so an empty position does not move the sequence.
+
+    let best=-Infinity,chosen;
+    for(const left of [0,1])for(const right of [0,1]){
+      if((left||right)&&count<5)continue;
+      const step=(b-a)/(count+left+right);
+      const clippedPlate=x=>[-.25,-.1,.1,.25].reduce((sum,f)=>sum+(light[Math.round(x+step*f)]||0),0)/4;
+      const penalty=(left?clippedPlate(a+step*.5):0)+(right?clippedPlate(b-step*.5):0);
+      for(let k=-20;k<=20;k++){
+        const rate=k/180;
+        const at=i=>a+step*(left+i+rate*i*(1-i/count));
+        let score=0;
+        for(let i=0;i<count;i++){
+          const mid=at(i+.5),u=at(i+1)-at(i);
+          const lum=f=>light[Math.round(mid+u*f)]||0;
+          score+=(lum(-.28)+lum(-.17)+lum(.17)+lum(.28))/4-
+            (lum(-.47)+lum(-.5)+lum(.47)+lum(.5))/4;
+        }
+        score=score/count-Math.abs(rate)*.65-(left+right)*.095-penalty*.45;
+        if(score>best){chosen=at;best=score;}
+      }
+    }
+    return Array.from({length:count},(_,i)=>({x:chosen(i+.5),unit:chosen(i+1)-chosen(i)}));
   }
 
   function board(image,{first,columns,shift,drivers,vehicles},makeCanvas=canvas){
     if(!within(columns,1,99)||!within(first,1,columns)||!['A','B'].includes(shift))
       throw Error('빨간 띠의 맨 왼쪽 순번과 전체 칸 수, 근무조를 확인하세요.');
-    const axis=rail(image),unit=(axis.end-axis.start)/columns;
+    const axis=rail(image),grid=slots(image,axis,columns),unit=Math.min(...grid.map(cell=>cell.unit));
     if(unit<18)throw Error('상황판의 이름표가 작습니다. 해당 노선만 선명하게 촬영하세요.');
     const driverTags=[...drivers].map(([id,name])=>[id,name.replace(/\s/g,'')]);
     const vehicleTags=vehicles.map(id=>[id,String(id).slice(-3)]);
     const fonts=templates(driverTags.map(([,name])=>name).join('')+'0123456789',makeCanvas);
     const result=[];
     for(let i=0;i<columns;i++){
-      const x=axis.start+(i+.5)*unit;
+      const {x,unit}=grid[i];
       const v=strip(image,axis,x,unit,'vehicle'),d=strip(image,axis,x,unit,shift);
       const vehicle=v.glyphs.length===3?identify(v.glyphs,vehicleTags,fonts):'';
       const driverId=d.glyphs.length>=2?identify(d.glyphs,driverTags,fonts):'';
@@ -340,7 +464,9 @@
         const image=await decode(timePhoto,settings.timeAngle||0);
         if(!current())return;
         times=timetable(printed().printedCells(image,+settings.rows,+settings.groups));
-        notes.push('시간표 · '+times.length+'줄 판독');
+        const trips=times.flatMap(row=>row.trips);
+        const filled=trips.reduce((n,t)=>n+labels.filter(k=>t[k]).length,0);
+        notes.push('시간표 · '+times.length+'줄 중 시각 '+filled+'칸 판독 · 확인 표시 '+trips.filter(t=>t.flags?.length).length+'탕');
       }catch(error){notes.push('시간표 보류 · '+error.message);}
     }
     if(!current())return;

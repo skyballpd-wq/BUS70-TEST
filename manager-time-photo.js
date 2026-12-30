@@ -70,7 +70,7 @@ function lattice(lines,n,min,max,warp,vertical=false){
   if(!best)throw Error('표 전체의 가로·세로 선과 순차 수를 확인하세요. 제목과 마지막 줄까지 수평으로 촬영해 주세요.');
   return best.grid;
 }
-function detect(img,rows,groups){
+function detect(img,rows,groups,draft=false){
   const {w,h}=img;
   const H=rules(img,false,0,w);
   // A final notes row may be cut off if the last printed times are intact.
@@ -82,7 +82,21 @@ function detect(img,rows,groups){
   const y=lattice(H,rows+1,(rows+1)*Math.max(15,w*.014),h+w*.04,40).slice(1);
   const top=y[0].p,bottom=Math.min(h,y[rows].p);
   const V=rules(img,true,top,bottom);
-  const x=lattice(V.filter(l=>l.p>w*.16),groups,w*.53,w*.95,32,true);
+  let x=lattice(V.filter(l=>l.p>w*.16),groups,w*.53,w*.95,32,true);
+  // A wide vehicle/name column can look like a full trip. Check for a
+  // complete ruled trip immediately to the right before accepting the fit.
+  if(draft){
+    const end=x[groups].p,step=(end-x[0].p)/groups;
+    const right=V.find(q=>q.score>.8&&Math.abs((q.p-end)/step-1)<.14);
+    if(right&&[.36,.67].every(f=>V.some(q=>q.score>.36&&Math.abs((q.p-end)/step-f)<.085))){
+      const shifted=x.slice(1).concat(right);
+      const trip=(a,b)=>[.36,.67].every(f=>
+        V.some(q=>q.score>.33&&Math.abs((q.p-a.p)/(b.p-a.p)-f)<.088));
+      const fits=shifted.slice(1).every((b,i)=>trip(shifted[i],b));
+      if(!fits||trip(x[0],x[1]))throw Error('탕 번호와 표의 우측 끝을 확인하세요.');
+      x=shifted;
+    }
+  }
   const cols=[];
   for(let i=0;i<groups;i++){
     const a=x[i],b=x[i+1],dist=b.p-a.p;
@@ -283,7 +297,7 @@ function draftDigit(input){
   const mid=[2,3,4,5,6,7];
   if([2,3,4].some(x=>mid.every(y=>ink(x,y)))&&
      mid.every(y=>!ink(0,y)&&(!ink(6,y)||(!ink(1,y)&&!ink(2,y))))&&
-     [8,9].some(y=>[1,2,3,4,5].every(x=>ink(x,y))))
+     [8,9].every(y=>[1,2,3,4,5].every(x=>ink(x,y))))
     return {digit:1,confidence:.91};
   return recognize(input);
 }
@@ -388,18 +402,49 @@ function same(trips,cells,key='value'){
     return v.s===c.s&&v.n===c.n&&v.field===c.field&&v.place===c.place&&v.before===c[key];
   });
 }
+// Trace each printed horizontal rule outwards from its reliable centre.
+// The edges of a bent sheet can be displaced by more than half a time cell.
+function traceRow(image,grid,row,cols){
+  const rects=Array.from({length:cols},(_,col)=>box(grid,row,col));
+  const mid=Math.floor(cols/2),deltas=[];
+  for(const dir of [1,-1]){
+    let previous=0;
+    for(let col=mid;col>=0&&col<cols;col+=dir){
+      const [x,y,w,h,slope]=rects[col],cx=x+w/2,span=Math.round(w*.68);
+      const radius=Math.max(2,Math.round(h*.20));
+      let best=Infinity,delta=previous;
+      for(let d=previous-radius;d<=previous+radius;d++){
+        if(Math.abs(d)>h*.95)continue;
+        let sum=0;
+        for(let dx=-span;dx<=span;dx+=2){
+          const k=Math.round(y+d+dx*slope)*image.w+Math.round(cx+dx);
+          sum+=image.g[k]??255;
+        }
+        const score=sum/(span+1)+Math.abs(d-previous)*2;
+        if(score<best){best=score;delta=d;}
+      }
+      deltas[col]=previous=delta;
+    }
+  }
+  return rects.map(([x,y,w,h,slope],i)=>{
+    const left=Math.max(i-1,0),right=Math.min(i+1,cols-1);
+    const tangent=slope+(deltas[right]-deltas[left])/(rects[right][0]-rects[left][0]);
+    return [x,y+deltas[i],w,h,tangent];
+  });
+}
+
 // Driver drafts may precede the official timetable. Expose raw printed cells
 // without assuming that every row has the same trips or a reference clock.
 function printedCells(image, rows, groups) {
   if (!Number.isInteger(rows) || rows < 1 || rows > 60 ||
       !Number.isInteger(groups) || groups < 1 || groups > 12)
     throw Error('시간표 순차 수와 최대 탕 번호를 확인하세요.');
-  const grid = detect(image, rows, groups);
-  return Array.from({length:rows}, (_,row) => Array.from({length:groups*3}, (_,col) => {
-    const rect = box(grid,row,col);
+  const grid = detect(image, rows, groups, true);
+  return Array.from({length:rows}, (_,row) => traceRow(image,grid,row,groups*3).map(rect=>{
     const hour = readNumber(image,rect,0,draftDigit), minute = readNumber(image,rect,1,draftDigit);
+    const votes=Math.min(hour?.score||0,minute?.score||0);
     return {hour:hour?.value, minute:minute?.value,
-      weak:!hour || !minute || Math.min(hour.score,minute.score) < 3.45};
+      uncertain:votes<3.7,weak:votes<4.15};
   }));
 }
 const api={scan,layout,validate,same,clock,minutes,printedCells};

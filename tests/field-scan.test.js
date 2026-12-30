@@ -116,3 +116,27 @@ test('ambiguous vehicle suffixes or duplicate roster names remain unassigned',()
   photo.color.fill(0);
   assert.throws(()=>scan.board(photo,options,surface),/순번 띠/);
 });
+
+test('excludes a red holder attached to either end and leaves unoccupied positions in place',()=>{
+  for(const side of ['left','right']){
+    const {photo,options,surface}=boardFixture();
+    photo.rect(side==='left'?40:700,220,60,48,170,29,40);
+    // The last position has a plate too. No plate extends beyond the rail.
+    photo.rect(644,285,52,126,235);
+    for(const [i,ch] of [...'789'].entries())photo.char(ch,660,295+i*34);
+    options.vehicles.push('0789');
+    photo.g=Uint8Array.from({length:photo.w*photo.h},(_,i)=>photo.color[i*4]);
+    const result=scan.board(photo,options,surface);
+    assert.deepEqual(result.filter(t=>t.vehicle).map(t=>[t.seq,t.vehicle]),[[9,'0123'],[1,'0456'],[8,'0789']]);
+  }
+});
+
+test('uncertain readings do not erase a previous time or mutate either input',()=>{
+  const saved=[{seq:1,vehicle:'0002',driverId:'b',trips:[{no:1,start:'05:00',turn:'06:00',end:'07:00'}]}];
+  const fresh=[{seq:1,trips:[{no:1,start:'05:10',turn:'',end:'07:10',flags:['흐린 숫자']}]}];
+  const before=JSON.stringify([saved,fresh]);
+  const [merged]=scan.merge(saved,null,fresh);
+  assert.deepEqual(clean(merged.trips[0]),[1,'05:10','06:00','07:10']);
+  assert.match(merged.trips[0].flags.join(' '),/회차 기존 시각 유지/);
+  assert.equal(JSON.stringify([saved,fresh]),before);
+});
