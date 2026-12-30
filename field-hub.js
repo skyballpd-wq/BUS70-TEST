@@ -78,6 +78,7 @@
     const find=s=>panel.querySelector(s), item=n=>find('[data-f="'+n+'"]');
     const root=find('.bf-main'),msg=find('.bf-msg'),caption=find('.bf-caption');
     const nav=Array.from(panel.querySelectorAll('[data-tab]'));
+    let lastTransportFailure=false;
     let epoch=0,flight=0,tab,options=null,current=null,timer,reading=false,writing=false,revision='',drafts={},retry=null,composing=false;
     function notice(s,warn=true){
       msg.textContent=s;msg.hidden=!s;msg.classList.toggle('warn',warn);
@@ -88,7 +89,7 @@
       root.inert=b;
     }
     function clear(){
-      clearTimeout(timer);epoch++;current=null;reading=false;composing=false;revision='';lock(false);
+      clearTimeout(timer);epoch++;lastTransportFailure=false;current=null;reading=false;composing=false;revision='';lock(false);
       root.replaceChildren();caption.hidden=true;caption.textContent='';notice('');
       item('heading').textContent='현장 업무';item('sync').textContent='';
     }
@@ -116,7 +117,8 @@
       const ctx={data,role:data.role,office:data.office==='춘의'?'춘의동':data.office,
         route:data.route,date:data.date,shift:data.shift,drafts:drafts[scopeId]||(drafts[scopeId]={}),
         active:()=>gen===epoch,redraw:()=>{if(gen===epoch&&current)draw(current);},notify:s=>{if(gen===epoch)notice(s);},escape:esc,
-        send:(op,b)=>gen===epoch&&sync(op,b)};
+        id:uid,busy:()=>writing,network:()=>gen===epoch&&lastTransportFailure,
+        send:(op,b,requestId)=>gen===epoch&&sync(op,b,false,requestId)};
       let text='';
       if(tab==='plan'){
         if(ctx.drafts.ref && ctx.drafts.ref!==data.reference){
@@ -126,7 +128,7 @@
         }
         ctx.drafts.ref=data.reference;
         const p=data.plan;
-        if(data.role==='driver'&&!p.driver.length) text='기사 공유표 작성에서 차량·기사를 선택하고 ＋ 탕 추가로 시간표를 입력하세요. ';
+        if(data.role==='driver'&&!p.driver.length) text='기사 공유표 작성에서 사진 자동 입력 또는 직접 입력을 선택하세요. 순차·차량·기사·탕별 시각을 원본과 대조한 뒤 공유하세요. ';
         if(data.mySeq && p.status!=='conflict') text+='내 배차 · '+data.mySeq+'순　';
         if(p.planned)text+='원장에 예정 자료가 있습니다. ';
         if(p.priorManagerDiff)text+='관리자 입력 이후 확정 원장에 변경이 있습니다. ';
@@ -150,9 +152,10 @@
       clearTimeout(timer);
       if(panel.open&&!document.hidden)timer=setTimeout(()=>sync('read',null,true),when|| (tab==='inspect'?10000:20000));
     }
-    async function sync(op='read',payload=null,auto=false){
+    async function sync(op='read',payload=null,auto=false,explicitId){
       if(!panel.open||!options||writing)return false;
       const read=op==='read';
+      lastTransportFailure=false;
       if(read&&(reading||composing)){if(composing)poll(1500);return false;}
       if(!read&&!current)return false;
       clearTimeout(timer);
@@ -164,7 +167,7 @@
       if(read)body.revision=revision;
       else {
         const key=JSON.stringify([body,payload]);
-        if(!retry||retry.key!==key)retry={key,id:uid()};
+        if(explicitId||!retry||retry.key!==key)retry={key,id:explicitId||uid()};
         Object.assign(body,{requestId:retry.id,payload,reference:current.reference});
       }
       let delay=0;
@@ -173,6 +176,8 @@
         const result=await request(body);
         if(gen!==epoch||round!==flight)return false;
         if(result?.fieldVersion!==36||!result.ok){
+          lastTransportFailure=!result?.fieldVersion&&result?.error!=='AUTH_REQUIRED';
+          if(lastTransportFailure&&tab==='clock')throw Error('transport');
           if(read||result?.error==='AUTH_REQUIRED'||result?.fieldVersion!==36||result?.error==='FIELD_SCOPE'){
             current=null;revision='';root.replaceChildren();caption.hidden=true;
           }
@@ -187,14 +192,16 @@
           if(read&&composing){delay=1200;return false;}
           draw(result.data);
         }else if(!current)throw Error('empty');
+        else if(tab==='clock'&&!composing&&current.role==='driver'&&current.clockKey&&current.clock?.retryQueue)draw(current);
         revision=result.revision;
-        if(!read) {retry=null;notice('저장했습니다.',false);}
+        if(!read) {retry=null;notice(result.data?.clock?.linkMessage||'저장했습니다.',false);}
         else if(!auto||!msg.classList.contains('warn'))notice('');
         item('sync').textContent=preview?'가상 시험 · 현재 창에서만 유지':
           new Date().toLocaleTimeString('ko-KR',{hour12:false,timeZone:'Asia/Seoul'})+' 확인 · '+(tab==='inspect'?'10':'20')+'초마다 조회';
         return true;
       }catch(err){
         if(gen===epoch&&round===flight){
+          lastTransportFailure=true;
           item('sync').textContent='연결 끊김 · 최신 상태 미확인';
           notice(read?'최신 내용을 불러오지 못했습니다. 다시 조회하세요.':'저장 결과가 불확실합니다. 새로고침 후 같은 내용으로 재시도하세요.');
           delay=15000;
@@ -226,6 +233,9 @@
     };
     root.oncompositionstart=()=>{composing=true;};root.oncompositionend=()=>{composing=false;};
     item('refresh').onclick=()=>sync();
+    global.addEventListener('online',()=>{
+      if(panel.open&&tab==='clock'&&!writing){revision='';sync();}
+    });
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden)clearTimeout(timer);else if(panel.open)sync();
     });

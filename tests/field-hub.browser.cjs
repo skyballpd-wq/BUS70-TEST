@@ -14,19 +14,19 @@ let parked=null, feedback=null, support=null;
 const clockLog=[];
 const clockSteps=[
   ['TO_WORK','23:20'],['IN','23:40'],['START','23:45'],['DRIVE','23:55'],['STOP','00:40'],
-  ['REST','00:40'],['RESUME','00:50'],['END','00:54'],['OUT','00:55'],['HOME','01:15']
+  ['REST','00:40'],['RESUME','00:50'],['END','00:54'],['OUT','00:54'],['HOME','01:14']
 ];
 let clockDate, nextDate;
 function clockReply(data){
   const driver=data.role==='driver', last=clockLog.at(-1)?.event;
   const allowed={TO_WORK:['IN'],IN:['START'],START:['DRIVE','REST','END'],DRIVE:['STOP'],
     STOP:['DRIVE','REST','END'],REST:['RESUME'],RESUME:['DRIVE','REST','END'],END:['OUT'],OUT:['HOME'],HOME:[]};
-  const summary=last==='HOME'?{drive:2700,work:3540,rest:600,night:3540,presence:4500}:{};
+  const summary=last==='HOME'?{drive:2700,work:3540,rest:600,night:3540,presence:4440}:{};
   if(driver&&last==='HOME')Object.assign(summary,{commuteIn:1200,commuteOut:1200});
   const clock={summary,version:clockLog.length,allowed:driver?(allowed[last]||['TO_WORK','IN']):[],
     events:clockLog.filter(row=>driver||!['TO_WORK','HOME'].includes(row.event)),
     runs:clockLog.length>=5?[{seq:1,trip:1,start:clockLog[3].at,end:clockLog[4].at}]:[]};
-  if(driver)data.clock=clock;
+  if(driver){data.clock=clock;data.clockKey='test-clock-owner-v1-1234567890abcdef';}
   else data.team=[{name:names.driver,clock}];
 }
 const sample=[{seq:1,vehicle:'9001',driverId:'driver',trips:[{no:1,start:'23:55',turn:'00:10',end:'00:40'}]}];
@@ -59,8 +59,9 @@ function request(body) {
       const version=clockLog.length;
       const [event,hm]=clockSteps[version];
       const reason=event==='END'?'MAINTENANCE':'';
-      assert.deepEqual(body.payload,{event,reason,version});
+      assert.deepEqual(body.payload,{event,reason,version,...(event==='END'?{finish:true}:{})});
       clockLog.push({event,reason,at:(version<4?clockDate:nextDate)+' '+hm+':00'});
+      if(event==='END')clockLog.push({event:'OUT',reason:'',at:nextDate+' '+hm+':00'});
     }else if(body.tab==='office'&&body.op==='park'){
       assert.deepEqual([role,body.payload],['driver',{vehicle:'9001',note:'가상 주차'}]);
       parked=body.payload;
@@ -205,6 +206,10 @@ function request(body) {
     assert.equal(await q('[data-inspect]').count(),0);
     await tab('plan');
     await action('edit');
+    await click(q('[data-bp-scanner] summary'));
+    await fit('driver scan');
+    assert.equal(await q('[data-bp-file]').count(),2);
+    await click(q('[data-bp-scanner] summary'));
     await q('[data-bp-focus=r0vehicle]').selectOption('9001');
     await q('[data-bp-focus=r0driverId]').selectOption('driver');
     await action('addTrip-0');
@@ -240,6 +245,7 @@ function request(body) {
     clockDate=await q('[data-f=date]').inputValue();
     nextDate=new Date(Date.parse(clockDate+'T00:00:00Z')+86400000).toISOString().slice(0,10);
     for(const [event] of clockSteps){
+      if(event==='OUT')continue;
       const button=q('.bf-clock button[value="'+event+'"]');
       if(event==='END'){
         await fit('clock driver');

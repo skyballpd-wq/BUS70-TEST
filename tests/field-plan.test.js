@@ -10,10 +10,11 @@ const clone = value=>JSON.parse(JSON.stringify(value));
 const empty = {version:0,driver:[],manager:[],rows:[],diffs:[],status:'empty',driverBy:'',managerBy:''};
 const one = {seq:1,vehicle:'0001',driverId:'alpha',trips:[{no:1,start:'23:00',turn:'00:10',end:'01:05'}]};
 const two = {seq:2,vehicle:'0002',driverId:'beta',trips:[]};
-function mount(role='driver', initial=empty) {
+function mount(role='driver', initial=empty, scanner=null) {
   const calls=[], alerts=[], released=[];
   let shell, accepted=true;
   const browser={
+    BusFieldScan:scanner,BusTimePhoto:{printedCells(){}},setTimeout:fn=>fn(),
     confirm:()=>accepted,
     URL:{createObjectURL:()=> 'blob:synthetic',revokeObjectURL:v=>released.push(v)},
     MutationObserver:class { observe(){} disconnect(){} }
@@ -278,5 +279,63 @@ test('unsubmitted edits and cancellation never mutate route snapshots',async()=>
   assert.match(ui.text,/value="2200"/);
   assert.deepEqual(ui.ctx.data.plan.driver,[one]);
   assert.deepEqual(ui.ctx.data.plan.manager,[two]);
+  assert.equal(ui.calls.length,0);
+});
+
+test('app reads local board and timetable into the editable draft; only a reviewed plan leaves the device',async()=>{
+  const file={name:'sample.png',type:'image/png',size:8000};
+  let scans=0;
+  const scanner={async scan(settings,draft,scope,isCurrent){
+    scans++;
+    assert.equal(settings.first,'10');assert.equal(settings.columns,'12');
+    assert.equal(settings.rows,'11');assert.equal(settings.groups,'5');
+    assert.equal(settings.boardPhoto,file);assert.equal(settings.timePhoto,file);
+    assert.equal(scope.shift,'B');assert.equal(scope.drivers.get('beta'),'예시나');
+    assert.ok(isCurrent());
+    return {rows:[{...clone(one),boardQuestion:'차량·기사 확인',trips:[
+      {...one.trips[0],flags:['흐린 숫자']}]},clone(two)],note:'상황판과 시간표',show:'time'};
+  }};
+  const ui=mount('driver',empty,scanner);
+  await ui.click('edit');
+  assert.match(ui.text,/사진 자동 입력/);
+  for(const [key,value] of Object.entries({first:'10',columns:'12',rows:'11',groups:'5'}))
+    ui.shell.oninput({target:{dataset:{bpLayout:key},value}});
+  for(const bpFile of ['board','time'])
+    ui.shell.onchange({target:{dataset:{bpFile},files:[file]}});
+  await ui.click('scan');
+  assert.equal(scans,1);
+  assert.match(ui.text,/흐린 숫자/);
+  assert.match(ui.text,/23:00/);
+  assert.equal(ui.calls.length,0);
+  ui.input('r0t0turn','00:30');
+  await ui.click('review');
+  assert.match(ui.text,/data-bp-checked/);
+  await ui.click('save');
+  assert.equal(ui.calls.length,0);
+  ui.shell.onchange({target:{dataset:{bpChecked:''},checked:true}});
+  await ui.click('save');
+  assert.deepEqual(ui.calls,[{op:'plan',payload:{version:0,rows:[
+    {...one,trips:[{...one.trips[0],turn:'00:30'}]},two]}}]);
+  assert.doesNotMatch(JSON.stringify(ui.calls),/photo|sample|blob|flags|Question/i);
+  for(const role of ['manager','master']){
+    const admin=mount(role,empty,scanner);
+    await admin.click('edit');assert.doesNotMatch(admin.text,/사진 자동 입력/);
+  }
+});
+
+test('a route change before the OCR response prevents a stale import',async()=>{
+  let resolve,started;
+  const ready=new Promise(done=>{started=done;});
+  const ui=mount('driver',empty,{scan(){
+    started();
+    return new Promise(done=>{resolve=done;});
+  }});
+  await ui.click('edit');
+  ui.shell.onchange({target:{dataset:{bpFile:'time'},files:[{type:'image/jpeg',size:4000}]}});
+  const pending=ui.click('scan');await ready;
+  ui.ctx.route='Y';ui.redraw();
+  resolve({rows:[one],note:'임시 자료',show:'time'});
+  await pending;
+  assert.doesNotMatch(ui.text,/23:00|임시 자료/);
   assert.equal(ui.calls.length,0);
 });

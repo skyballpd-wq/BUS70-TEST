@@ -276,10 +276,21 @@ function recognize(input){
   const peak=Math.max(...logits);
   return {digit:logits.indexOf(peak),confidence:1/logits.reduce((s,v)=>s+Math.exp(v-peak),0)};
 }
-function readNumber(img,rect,part){
+// A sans-serif 1 with a wide foot can resemble a 3 to the condensed
+// print classifier. Require a straight central stem and a full baseline.
+function draftDigit(input){
+  const ink=(x,y)=>input[1+y*7+x]>.5;
+  const mid=[2,3,4,5,6,7];
+  if([2,3,4].some(x=>mid.every(y=>ink(x,y)))&&
+     mid.every(y=>!ink(0,y)&&(!ink(6,y)||(!ink(1,y)&&!ink(2,y))))&&
+     [8,9].some(y=>[1,2,3,4,5].every(x=>ink(x,y))))
+    return {digit:1,confidence:.91};
+  return recognize(input);
+}
+function readNumber(img,rect,part,classify=recognize){
   const votes=new Map();
   for(let i=0;i<5;i++){
-    const digits=split(numberPatch(img,rect,part,i)).map(recognize);
+    const digits=split(numberPatch(img,rect,part,i)).map(classify);
     if(!digits.length||digits.length>1&&!digits[0].digit)continue;
     const value=Number(digits.map(v=>v.digit).join(''));
     if(value>(part?59:23))continue;
@@ -377,7 +388,21 @@ function same(trips,cells,key='value'){
     return v.s===c.s&&v.n===c.n&&v.field===c.field&&v.place===c.place&&v.before===c[key];
   });
 }
-const api={scan,layout,validate,same,clock,minutes};
+// Driver drafts may precede the official timetable. Expose raw printed cells
+// without assuming that every row has the same trips or a reference clock.
+function printedCells(image, rows, groups) {
+  if (!Number.isInteger(rows) || rows < 1 || rows > 60 ||
+      !Number.isInteger(groups) || groups < 1 || groups > 12)
+    throw Error('시간표 순차 수와 최대 탕 번호를 확인하세요.');
+  const grid = detect(image, rows, groups);
+  return Array.from({length:rows}, (_,row) => Array.from({length:groups*3}, (_,col) => {
+    const rect = box(grid,row,col);
+    const hour = readNumber(image,rect,0,draftDigit), minute = readNumber(image,rect,1,draftDigit);
+    return {hour:hour?.value, minute:minute?.value,
+      weak:!hour || !minute || Math.min(hour.score,minute.score) < 3.45};
+  }));
+}
+const api={scan,layout,validate,same,clock,minutes,printedCells};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.BusTimePhoto=api;
 })(globalThis);
