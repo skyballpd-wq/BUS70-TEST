@@ -1,0 +1,200 @@
+// Hosted BUS70 client. No route details, employee data or session in web storage.
+(function (global) {
+  'use strict';
+  const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
+  const labels={driver:'기사',manager:'소장',master:'마스터',center:'정비부'};
+  const tabs={inspect:'차량 점검',plan:'배차 공유',board:'직원 게시판'};
+  const uid=()=> 'req-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+  function board(root,ctx){
+    const d=ctx.drafts.feed||(ctx.drafts.feed={text:'',title:'',open:false,reply:new Map(),opened:new Set()});
+    const focused=document.activeElement, key=focused?.dataset?.control;
+    const sel=key?[focused.selectionStart,focused.selectionEnd]:null;
+    const meta=p=>`<div class="bf-meta"><span class="bf-tag">${esc(labels[p.role])}</span><b>${esc(p.name)}${p.mine?' · 나':''}</b><time>${esc(p.at)}</time></div>`;
+    const submit=label=>`<div class="bf-actions"><button type="submit">${label}</button></div>`;
+    const topics=ctx.data.posts.map(p=>`<article class="bf-topic">${meta(p)}<h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>
+      <details data-id="${esc(p.id)}" ${d.opened.has(p.id)?'open':''}><summary>댓글 ${p.comments.length}개 · 답글 쓰기</summary>
+      ${p.comments.map(c=>`<div class="bf-comment">${meta(c)}<p>${esc(c.text)}</p></div>`).join('')}
+      <form data-id="${esc(p.id)}"><textarea aria-label="댓글" data-control="${esc(p.id)}" maxlength="700" placeholder="이 글에 의견을 남겨 주세요." required>${esc(d.reply.get(p.id))}</textarea>${submit('댓글 등록')}</form>
+      </details></article>`).join('');
+    root.innerHTML=`<div class="bf-feed"><div class="bf-info">승인된 전 직원에게 작성자와 내용이 보입니다. 연락처·사번·배차 명단은 올리지 마세요.</div>
+      <details class="bf-compose" ${d.open?'open':''}><summary>새 글 쓰기</summary>
+      <form><input data-control="title" maxlength="80" placeholder="제목" aria-label="제목" value="${esc(d.title)}" required>
+      <textarea data-control="text" rows="4" maxlength="2000" aria-label="본문" placeholder="공유할 내용이나 개선 의견을 남겨 주세요." required>${esc(d.text)}</textarea>${submit('직원 게시판에 등록')}</form></details>
+      ${topics||'<div class="bf-blank">아직 게시글이 없습니다.</div>'}</div>`;
+    root.querySelectorAll('details').forEach(el=>el.ontoggle=()=>{
+      if(!root.contains(el))return;
+      const id=el.dataset.id;
+      if(!id)d.open=el.open;else if(el.open)d.opened.add(id);else d.opened.delete(id);
+    });
+    root.querySelectorAll('form').forEach(form=>{
+      const id=form.dataset.id;
+      form.oninput=e=>{if(id)d.reply.set(id,e.target.value);else d[e.target.dataset.control]=e.target.value;};
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        const body=id?{post:id,text:d.reply.get(id)}:{title:d.title,text:d.text};
+        if(!body.text?.trim()||(!id&&!d.title.trim()))return ctx.notify('제목과 내용을 확인해 주세요.');
+        if(await ctx.send(id?'comment':'post',body)){
+          if(id){d.reply.delete(id); d.opened.add(id);}else{d.title=d.text=''; d.open=false;}
+          if(ctx.active())ctx.redraw();
+        }
+      };
+    });
+    if(sel){
+      const input=[...root.querySelectorAll('[data-control]')].find(el=>el.dataset.control===key);
+      if(input){input.focus({preventScroll:true});input.setSelectionRange(...sel);}
+    }
+  }
+  function create({button,request,serviceDate,preview=false}){
+    const panel=document.createElement('dialog');
+    panel.id='busField';panel.setAttribute('aria-label','현장 업무');
+    panel.innerHTML=`<div class="bf-wrap">
+      <div class="bf-top"><div><small>${preview?'가상 자료 · 저장 및 전송 없음':'BUS70　/　현장 업무'}</small><strong data-f="heading">업무 선택</strong></div><button data-f="close" type="button">닫기</button></div>
+      <div class="bf-tabs">${Object.entries(tabs).map(([t,k])=>`<button type="button" data-tab="${t}">${k}</button>`).join('')}</div>
+      <div class="bf-scope"><label>영업소 · 노선<select data-f="route"></select></label><label>운행일<input type="date" data-f="date"></label>
+      <label>근무조<select data-f="shift"><option value="A">A조</option><option value="B">B조</option></select></label></div>
+      <div class="bf-time"><span data-f="sync" role="status"></span><button type="button" data-f="refresh">새로고침</button></div>
+      <div class="bf-msg" hidden role="alert"></div><div class="bf-caption" hidden></div><div class="bf-main"></div>
+    </div>`;
+    document.body.append(panel);
+    const find=s=>panel.querySelector(s), item=n=>find('[data-f="'+n+'"]');
+    const root=find('.bf-main'),msg=find('.bf-msg'),caption=find('.bf-caption');
+    const nav=Array.from(panel.querySelectorAll('[data-tab]'));
+    let epoch=0,flight=0,tab,options=null,current=null,timer,reading=false,writing=false,revision='',drafts={},retry=null,composing=false;
+    function notice(s,warn=true){
+      msg.textContent=s;msg.hidden=!s;msg.classList.toggle('warn',warn);
+    }
+    function lock(b){
+      writing=b;
+      panel.querySelectorAll('.bf-scope select,.bf-scope input,.bf-tabs button,.bf-time button,.bf-top button').forEach(el=>el.disabled=b);
+      root.inert=b;
+    }
+    function clear(){
+      clearTimeout(timer);epoch++;current=null;reading=false;composing=false;revision='';lock(false);
+      root.replaceChildren();caption.hidden=true;caption.textContent='';notice('');
+      item('heading').textContent='현장 업무';item('sync').textContent='';
+    }
+    function close(){
+      clear();item('route').replaceChildren();drafts={};retry=null;
+      if(panel.open)panel.close();
+    }
+    function reset(){close();options=null;button.hidden=true;}
+    function start(o){reset();if(o){options=o;button.hidden=false;}}
+    function draw(data){
+      current=data;
+      item('heading').textContent=labels[data.role]+' · '+data.name;
+      const scopeId=JSON.stringify([tab,data.office,data.route,data.date,data.shift,data.role]);
+      if(tab!=='board'){
+        const f=item('route');
+        f.innerHTML=data.routes.map(s=>`<option value="${esc(s.route)}">${esc(s.office)} · ${esc(s.route)}번</option>`).join('');
+        f.value=data.route;
+      }
+      const gen=epoch;
+      const ctx={data,role:data.role,office:data.office==='춘의'?'춘의동':data.office,
+        route:data.route,date:data.date,shift:data.shift,drafts:drafts[scopeId]||(drafts[scopeId]={}),
+        active:()=>gen===epoch,redraw:()=>{if(gen===epoch&&current)draw(current);},notify:s=>{if(gen===epoch)notice(s);},escape:esc,
+        send:(op,b)=>gen===epoch&&sync(op,b)};
+      let text='';
+      if(tab==='plan'){
+        if(ctx.drafts.ref && ctx.drafts.ref!==data.reference){
+          // Never reinterpret a draft if the server changed the roster.
+          drafts[scopeId]=ctx.drafts={};
+          notice('명단 또는 확정 원장이 바뀌어 최신 상태로 다시 열었습니다.');
+        }
+        ctx.drafts.ref=data.reference;
+        const p=data.plan;
+        if(data.mySeq && p.status!=='conflict') text='내 배차 · '+data.mySeq+'순　';
+        if(p.planned)text+='원장에 예정 자료가 있습니다. ';
+        if(p.priorManagerDiff)text+='관리자 입력 이후 확정 원장에 변경이 있습니다. ';
+        text+=p.status==='matched'?'기사·관리자 일치 기록을 확인했습니다.':'상황판의 이름을 우선합니다. 공유표는 실제 운행기록에 반영되지 않습니다.';
+        global.BusFieldPlan.render(root,ctx);
+      }else if(tab==='inspect'){
+        if(data.fromShared)text='공유표 기준 차량입니다. 실제 탑승 차량을 확인한 뒤 점검하세요.';
+        global.BusFieldInspection.render(root,ctx);
+      }else board(root,ctx);
+      caption.textContent=text;caption.hidden=!text;
+    }
+    function poll(when){
+      clearTimeout(timer);
+      if(panel.open&&!document.hidden)timer=setTimeout(()=>sync('read',null,true),when|| (tab==='inspect'?10000:20000));
+    }
+    async function sync(op='read',payload=null,auto=false){
+      if(!panel.open||!options||writing)return false;
+      const read=op==='read';
+      if(read&&(reading||composing)){if(composing)poll(1500);return false;}
+      if(!read&&!current)return false;
+      clearTimeout(timer);
+      if(read)reading=true;
+      else {lock(true);reading=false;}
+      const gen=epoch;
+      const round=++flight;
+      const body={tab,op,route:item('route').value,date:item('date').value,shift:item('shift').value};
+      if(read)body.revision=revision;
+      else {
+        const key=JSON.stringify([body,payload]);
+        if(!retry||retry.key!==key)retry={key,id:uid()};
+        Object.assign(body,{requestId:retry.id,payload,reference:current.reference});
+      }
+      let delay=0;
+      if(!auto)item('sync').textContent=read?'불러오는 중…':'저장 확인 중…';
+      try{
+        const result=await request(body);
+        if(gen!==epoch||round!==flight)return false;
+        if(result?.fieldVersion!==36||!result.ok){
+          if(read||result?.error==='AUTH_REQUIRED'||result?.fieldVersion!==36||result?.error==='FIELD_SCOPE'){
+            current=null;revision='';root.replaceChildren();caption.hidden=true;
+          }
+          if(result?.error==='AUTH_REQUIRED'||result?.error==='FIELD_SCOPE'){drafts={};retry=null;}
+          notice(result?.fieldVersion===36||result?.error==='AUTH_REQUIRED'?result.message:'현장 업무 서버 연결 전입니다. 등록되지 않았습니다.');
+          item('sync').textContent='확인 필요'; delay=read?60000:1500;
+          return false;
+        }
+        if(result.data){
+          if(tab!=='board'&&(result.data.date!==body.date||result.data.shift!==body.shift||
+            (body.route&&result.data.route!==body.route)))throw Error('scope');
+          if(read&&composing){delay=1200;return false;}
+          draw(result.data);
+        }else if(!current)throw Error('empty');
+        revision=result.revision;
+        if(!read) {retry=null;notice('저장했습니다.',false);}
+        else if(!auto||!msg.classList.contains('warn'))notice('');
+        item('sync').textContent=preview?'가상 시험 · 현재 창에서만 유지':
+          new Date().toLocaleTimeString('ko-KR',{hour12:false,timeZone:'Asia/Seoul'})+' 확인 · '+(tab==='inspect'?'10':'20')+'초마다 조회';
+        return true;
+      }catch(err){
+        if(gen===epoch&&round===flight){
+          item('sync').textContent='연결 끊김 · 최신 상태 미확인';
+          notice(read?'최신 내용을 불러오지 못했습니다. 다시 조회하세요.':'저장 결과가 불확실합니다. 새로고침 후 같은 내용으로 재시도하세요.');
+          delay=15000;
+        }
+        return false;
+      }finally{if(gen===epoch&&round===flight){reading=false;lock(false);poll(delay);}}
+    }
+    function change(t){
+      if(writing)return;
+      clear();tab=t;nav.forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.tab===t)));
+      find('.bf-scope').hidden=t==='board';panel.scrollTop=0;sync();
+    }
+    function open(t){
+      if(!options||writing)return;
+      item('date').value=serviceDate();
+      item('shift').value=options.shift==='A'?'A':'B';
+      if(!panel.open)panel.showModal();
+      change(t||'inspect');
+    }
+    button.onclick=()=>open();
+    item('close').onclick=close;
+    panel.oncancel=e=>{e.preventDefault();if(!writing)close();};
+    nav.forEach(n=>n.onclick=()=>{if(n.dataset.tab!==tab)change(n.dataset.tab);});
+    for(const name of ['date','shift','route'])item(name).onchange=()=>{
+      if(name!=='route'&&options?.driver)item('route').replaceChildren();
+      change(tab);
+    };
+    root.oncompositionstart=()=>{composing=true;};root.oncompositionend=()=>{composing=false;};
+    item('refresh').onclick=()=>sync();
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)clearTimeout(timer);else if(panel.open)sync();
+    });
+    return {reset,start,open,close};
+  }
+  global.BusFieldHub={create};
+})(window);
