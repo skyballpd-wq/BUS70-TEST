@@ -1,5 +1,7 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=require('playwright');
-require('node:child_process').execFileSync(process.execPath,[require.resolve('./field-hub.browser.cjs')],{stdio:'inherit'});
+for (const suite of ['./departure-order.test.js','./driver-fleet.test.js','./driver-speech-boost.browser.cjs','./field-hub.browser.cjs']) {
+  require('node:child_process').execFileSync(process.execPath,[require.resolve(suite)],{stdio:'inherit'});
+}
 (async()=>{
  const browser=await(process.env.BROWSER_ENGINE==='webkit'?webkit.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']}));
  try{for(const [width,height] of [[320,568],[360,640],[390,664],[412,780],[432,900],[844,390],[1008,392],[1366,900]]){
@@ -69,7 +71,7 @@ require('node:child_process').execFileSync(process.execPath,[require.resolve('./
     const svg=document.querySelector('#driverTripProgressRing svg');
     // Check painted ticks/markers, including stroke width. The SVG canvas has
     // empty margins and WebKit's bounding box may include overflow descendants.
-    const marks=[...svg.querySelectorAll('.route-tick,.route-peer,.route-own,.route-arrow path')].map(n=>{
+    const marks=[...svg.querySelectorAll('.route-tick,.route-peer,.route-own,.route-arrow path,.route-group ellipse,.route-group rect')].map(n=>{
      const r=n.getBoundingClientRect(),m=n.getScreenCTM(),style=getComputedStyle(n),pad=style.stroke==='none'?0:parseFloat(style.strokeWidth)*Math.hypot(m.c,m.d)/2;
      return {top:r.top-pad,bottom:r.bottom+pad,visible:r.width>0||r.height>0};
     }).filter(r=>r.visible);
@@ -100,6 +102,22 @@ require('node:child_process').execFileSync(process.execPath,[require.resolve('./
   };
   assert.match(await page.locator('[data-phase=start] .k1-layer').innerText(),/실제 10:00:00/);
   assert.match(await page.locator('[data-phase=end] .k1-layer').innerText(),/회차 후 예상/);
+  if(width===360){
+   const observed=await page.evaluate(()=>{
+    const saved=lastSchedule.runLogs;
+    try{
+     lastSchedule.runLogs=[{...saved[0],route:lastSchedule.route,dispatchId:lastSchedule.dispatch.dispatchId,
+       vehicleId:lastSchedule.vehicle.vehicleId,startRecordMode:'GPS 자동',startLatitude:37.003,startLongitude:127,startAccuracyM:4}];
+     renderSchedule(false);
+     return [document.querySelector('#driverTripTimes [data-phase=start] .k1-layer').textContent,
+       document.querySelector('.cockpit-record-details').textContent,lastSchedule.runLogs[0].actualStart];
+    }finally{lastSchedule.runLogs=saved;renderSchedule(false);}
+   });
+   assert.match(observed[0],/관측 10:00:00/);
+   assert.match(observed[1],/직선 약 334m/);
+   assert.equal(observed[2],'10:00:00');
+   assert.match(await page.locator('[data-phase=start] .k1-layer').innerText(),/실제 10:00:00/);
+  }
   // Change just the vehicle, then just the dispatch on the same route and day.
   // Do not run the next successful poll until the immediate and late states have been captured.
   const initialNames=['시험앞기사','시험뒷기사','가상후속','가상뒤둘'];
@@ -163,6 +181,34 @@ require('node:child_process').execFileSync(process.execPath,[require.resolve('./
    assert.deepEqual(rows,[[front,5,true,true],[rear,5,true,true]],'passenger rows '+width+'x'+height);
   };
   await checkPeople('grade','grade');
+  // Rendering the rest of this route must not cause an application request.
+  const overview=await page.evaluate(()=>{
+   const original=liveFleet,post=apiPost,clock=Date.now,at=clock(),calls=[];
+   const ref=original.crossCheck,anchor=ref.fleet[0];
+   const extra=[17,22,28,37,40,43,47,47,53,58].map((matchedStopOrder,i)=>({...anchor,matchedStopOrder,
+    fetchedAt:at,vehicleId:'EXTRA-'+i,vehicleNo:'IGNORE',driverName:'비공개시험'}));
+   const names=document.getElementById('driverPlannedGaps').innerText;
+   try{
+    apiPost=async b=>{calls.push(b.operation);return {ok:false};};
+    Date.now=()=>at;
+    liveFleet={...original,crossCheck:{...ref,route:original.route,source:anchor.source,fetchedAt:at,
+     fleet:[...ref.fleet.map(p=>({...p,fetchedAt:at})),...extra]}};
+    updateDriverLiveDashboard();updateDriverLiveDashboard();
+    const shown=[...document.querySelectorAll('.route-other')];
+    const result={calls,extras:shown.length,stacks:shown.filter(n=>n.dataset.count==='2').length,
+     primary:document.querySelectorAll('.route-nearest').length,secondary:document.querySelectorAll('.route-second').length,
+     anonymous:shown.every(n=>!/EXTRA|IGNORE|비공개시험/.test(n.outerHTML)),
+     legend:document.getElementById('driverRingPeers').innerText,same:names===document.getElementById('driverPlannedGaps').innerText};
+    Date.now=()=>at+61000;updateDriverLiveDashboard();
+    result.expired=document.querySelectorAll('.route-other').length;
+    return result;
+   }finally{Date.now=clock;apiPost=post;liveFleet=original;headwayState={};updateDriverLiveDashboard();}
+  });
+  assert.equal(overview.extras,9);assert.equal(overview.stacks,1);
+  assert.equal(overview.primary,2);assert.equal(overview.secondary,2);
+  assert(overview.anonymous&&overview.same);assert.equal(overview.expired,0);
+  assert.match(overview.legend,/앞 2대[\s\S]*뒤 2대[\s\S]*기타 10대/);
+  assert.deepEqual(overview.calls,[]);
   // Replay the real matcher after a confirmed departure. No synthetic API request,
   // clock tick or scheduled time may change the trip log during a GPS interruption.
   if([320,360,844,1366].includes(width)){
