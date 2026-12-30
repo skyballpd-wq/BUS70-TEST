@@ -13,11 +13,12 @@ const ref={available:true,fleet:[56,57,59].map((i,n)=>({source:'GYEONGGI_BUS_LOC
 let fleet={route:'5',date:scope.date,crossCheck:ref};
 let peers=cockpit.ringPeers(path,fleet,{configured:true,matchedIndex:54},scope,now);
 assert.equal(peers.length,2,'Samjeong schedule point must not hide outbound Techno buses');assert.deepEqual(peers.map(p=>p.crowded),[2,3]);
-assert.equal(headway.model('front',{},fleet,peers,{}).crowding,'보통');
-for(const [crowded,label] of [[1,'여유'],[2,'보통'],[3,'혼잡'],[4,'매우혼잡'],[null,'미수신'],[0,'미수신'],[5,'미수신']])assert.equal(headway.model('front',{},fleet,[{side:'front',rank:1,fresh:true,crowded}],{}).crowding,label);
+assert.equal(headway.model('front',{},fleet,peers,{now}).crowding,'보통');
+for(const [crowded,label] of [[1,'여유'],[2,'보통'],[3,'혼잡'],[4,'매우혼잡'],[null,'미수신'],[0,'미수신'],[5,'미수신']])assert.equal(headway.model('front',{},fleet,[{side:'front',rank:1,fresh:true,crowded,fetchedAt:now}],{now}).crowding,label);
+for(const fetchedAt of [undefined,now+1,now-60001])assert.equal(headway.model('front',{},fleet,[{side:'front',rank:1,fresh:true,crowded:2,fetchedAt}],{now}).crowding,'미수신','an undated, future or expired grade must remain unknown');
 fleet={...fleet,lastCrossCheck:ref,crossCheck:{error:'GBIS_HTTP_429'},positions:[{running:true,vehicleId:'SYN-0',route:'5',date:scope.date,matchedStopOrder:57,recordedAt:new Date(now).toISOString(),accuracyM:3}]};
 peers=cockpit.ringPeers(path,fleet,{configured:true,matchedIndex:54},scope,now);
-assert(peers[0].fresh&&!peers[0].reference);assert.equal(headway.model('front',{},fleet,peers,{}).crowding,'미수신');assert.match(cockpit.peerStatus(fleet,{},scope,peers,now),/앱 GPS/);
+assert(peers[0].fresh&&!peers[0].reference);assert.equal(headway.model('front',{},fleet,peers,{now}).crowding,'미수신');assert.match(cockpit.peerStatus(fleet,{},scope,peers,now),/앱 GPS/);
 const c=vm.createContext({console});vm.runInContext(fs.readFileSync('apps-script/PublicTransitApi.gs','utf8'),c);
 for(const code of ['1','2','3','4','',null,0,5]){const value=c.bus70GyeonggiLiveParse_({response:{msgHeader:{resultCode:0},msgBody:{busLocationList:[{routeId:'TEST',plateNo:'SYN',stationSeq:1,stateCd:1,crowded:code}]}}},'TEST',now).items[0].crowded;assert.equal(value,[1,2,3,4].includes(Number(code))?Number(code):null);}
 console.log('Physical pivot vs timetable control, both one-way arcs, fresh crowding and independent phone GPS passed');

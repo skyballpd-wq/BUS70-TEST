@@ -166,7 +166,7 @@
       noPlannedRear,finalDirection,ambiguous:Boolean(sameStop||peer?.positionDisagreement||peer?.uncertainOrder),basis:noPeer?'실시간 위치 별도 확인':peer?.positionDisagreement?'차량·앱 위치 차이':phone?'앱 GPS · '+(gap?'통과시각 비교':'시간 수집 중'):reason,distanceNotice:!sameStop&&!peer?.positionDisagreement&&!peer?.uncertainOrder&&fresh&&peer.stopGap<=2?'거리 가까움 · '+peer.stopGap+'정류장':'',
       identityBasis:peer?(peer.fresh===false?'마지막':'관측'):remembered?'마지막':'예정',notice,observedGap:gap,
       plannedLine:noPlannedRear?finalDirection+' 막차 · 뒷차 없음':(numeric(planned)?planned+'분':'—분')+' · '+(c.targetStops===null?'환산 대기':'약'+c.targetStops+'정류장'),
-      stopName:peer?.positionDisagreement||sameStop?'':peer?.stopName||'',actualLine:noPeer?'—':peer?.referenceOnly?'참고 '+peer.stopGap+'정류장':peer?.uncertainOrder?'순서 확인 중':peer?.positionDisagreement?'위치 확인 중':(sameStop?'순서 확인':gap?'약 '+gap.minutes+'분':fresh?'시간 수집 중':'미수신')+(fresh?' · '+peer.stopGap+'정류장':''),
+      stopName:peer?.positionDisagreement||sameStop?'':peer?.stopName||'',actualLine:peer?.referenceOnly?'참고 '+peer.stopGap+'정류장':peer?.uncertainOrder?'순서 확인 중':peer?.positionDisagreement?'위치 확인 중':(sameStop?'순서 확인':gap?'약 '+gap.minutes+'분':fresh?'시간 수집 중':'미수신')+(fresh?' · '+peer.stopGap+'정류장':''),
       passengers,crowding:passengers?.kind==='grade'||noPeer?passengers.label:'미수신',
       actual:peer?(peer.fresh===false?'이전 위치 · '+peer.age+'초 전':'실제 '+peer.stopGap+'정류장'):'실제 간격 수신 대기',
       target:c.targetStops===null?'관측 중': '예정 환산 약 '+c.targetStops+'정류장',
