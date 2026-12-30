@@ -19,3 +19,17 @@ test('a suspect midpoint and a large ambiguous AM/PM jump require review',()=>{
   assert.match(result[0].flags.join(' '),/기준지/);
   assert.match(result[1].flags.join(' '),/오전/);
 });
+
+test('notes cannot generate an empty trip or assign a doubtful last midpoint',()=>{
+  const speck={minute:1,uncertain:true,weak:true};
+  const [row]=scanner.timetable([[
+    read(7,30),read(8,30),read(9,30),
+    read(10,0),read(11,10),speck,
+    {},speck,{}
+  ]],reader);
+  assert.deepEqual(row.trips.map(t=>[t.no,t.start,t.turn,t.end]),[
+    [1,'07:30','08:30','09:30'],[2,'10:00','','']
+  ]);
+  assert.match(row.trips[1].flags.join(' '),/편도/);
+  assert.match(row.question,/3탕 판독 보류/);
+});

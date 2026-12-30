@@ -17,6 +17,7 @@
     const rows=matrix.map((cells,i)=>{
       const row=blank(i+1);
       let last=209;
+      const unread=[];
       for(let col=0;col<cells.length;col+=3){
         const slice=cells.slice(col,col+3);
         if(!slice.some(present))continue;
@@ -38,6 +39,12 @@
           if(c.weak||!value)trip.flags.push('흐린 숫자');
           return value;
         });
+        // Noise, notes and ruled lines can look like isolated digits. Never
+        // add an entirely empty run or infer the meaning of a lone midpoint.
+        if(!values.some(Boolean)){
+          unread.push(trip.no);
+          continue;
+        }
         // A return-only first trip uses the middle + last printed columns.
         // For an outbound-only last trip there is no return to the depot.
         if(!present(slice[0])&&present(slice[1])&&present(slice[2])){
@@ -49,6 +56,12 @@
         }else{
           labels.forEach((key,j)=>{trip[key]=values[j]||'';});
           if(values.some(v=>!v))trip.flags.push('빈칸');
+          const faint=c=>c?.uncertain&&(c.hour==null||c.minute==null);
+          const lastGroup=!cells.slice(col+3).some(c=>present(c)&&!c.uncertain);
+          if(values[1]&&((lastGroup&&faint(slice[2]))||(col===0&&faint(slice[0])))){
+            trip.turn='';
+            trip.flags.push('편도 여부 확인 · 회차 또는 도착 직접 입력');
+          }
           if(values.every(Boolean)){
             // A special end-of-service checkpoint can occupy the physical
             // turnaround column. A highly asymmetric pair needs source review.
@@ -64,6 +77,7 @@
         row.trips.push(trip);
       }
       if(!row.trips.length)row.question='시간표 미판독';
+      else if(unread.length)row.question=unread.join('·')+'탕 판독 보류 · 원본에 운행이 있으면 탕을 추가하세요.';
       return row;
     });
     if(!recognized||recognized<total*.5)
