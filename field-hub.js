@@ -3,38 +3,57 @@
   'use strict';
   const esc=v=>String(v??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
   const labels={driver:'기사',manager:'소장',master:'마스터',center:'정비부'};
-  const tabs={inspect:'차량 점검',plan:'배차 공유',board:'직원 게시판'};
+  const tabs={inspect:'차량 점검',plan:'배차 공유',office:'협조·차박',board:'게시판·의견'};
+  const categories=['불편 사항','오류 신고','개선 제안','사용 후기'];
+  const badge=category=>'[앱 의견 · '+category+'] ';
+  const isFeedback=p=>categories.some(c=>String(p.title).startsWith(badge(c)));
   const uid=()=> 'req-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
   function board(root,ctx){
-    const d=ctx.drafts.feed||(ctx.drafts.feed={text:'',title:'',open:false,reply:new Map(),opened:new Set()});
+    const d=ctx.drafts.feed||(ctx.drafts.feed={text:'',title:'',open:false,reply:new Map(),opened:new Set(),
+      feedback:false,opinion:'',subject:'',category:categories[0],only:false});
     const focused=document.activeElement, key=focused?.dataset?.control;
     const sel=key?[focused.selectionStart,focused.selectionEnd]:null;
     const meta=p=>`<div class="bf-meta"><span class="bf-tag">${esc(labels[p.role])}</span><b>${esc(p.name)}${p.mine?' · 나':''}</b><time>${esc(p.at)}</time></div>`;
     const submit=label=>`<div class="bf-actions"><button type="submit">${label}</button></div>`;
-    const topics=ctx.data.posts.map(p=>`<article class="bf-topic">${meta(p)}<h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>
+    const opinions=ctx.data.posts.filter(isFeedback);
+    const topics=(d.only?opinions:ctx.data.posts).map(p=>`<article class="bf-topic">${meta(p)}<h3>${esc(p.title)}</h3><p>${esc(p.text)}</p>
       <details data-id="${esc(p.id)}" ${d.opened.has(p.id)?'open':''}><summary>댓글 ${p.comments.length}개 · 답글 쓰기</summary>
       ${p.comments.map(c=>`<div class="bf-comment">${meta(c)}<p>${esc(c.text)}</p></div>`).join('')}
       <form data-id="${esc(p.id)}"><textarea aria-label="댓글" data-control="${esc(p.id)}" maxlength="700" placeholder="이 글에 의견을 남겨 주세요." required>${esc(d.reply.get(p.id))}</textarea>${submit('댓글 등록')}</form>
       </details></article>`).join('');
-    root.innerHTML=`<div class="bf-feed"><div class="bf-info">승인된 전 직원에게 작성자와 내용이 보입니다. 연락처·사번·배차 명단은 올리지 마세요.</div>
+    root.innerHTML=`<div class="bf-feed"><div class="bf-info"><strong>직원 게시판</strong> · 승인된 전 직원에게 작성자와 내용이 보입니다. 연락처·사번·배차 명단은 올리지 마세요.</div>
+      <details class="bf-feedback" ${d.feedback?'open':''}><summary>앱 사용 의견 쓰기</summary>
+      <form data-feedback>
+        <label>의견 종류<select data-category>${categories.map(c=>`<option ${d.category===c?'selected':''}>${c}</option>`).join('')}</select></label>
+        <input data-control="subject" maxlength="64" placeholder="어느 화면의 문제인가요?" aria-label="의견 제목" value="${esc(d.subject)}" required>
+        <textarea data-control="opinion" rows="4" maxlength="2000" aria-label="앱 사용 의견" placeholder="사용한 기능과 겪은 일, 바라는 점을 적어 주세요." required>${esc(d.opinion)}</textarea>
+        ${submit('직원 게시판에 의견 등록')}
+      </form></details>
       <details class="bf-compose" ${d.open?'open':''}><summary>새 글 쓰기</summary>
       <form><input data-control="title" maxlength="80" placeholder="제목" aria-label="제목" value="${esc(d.title)}" required>
       <textarea data-control="text" rows="4" maxlength="2000" aria-label="본문" placeholder="공유할 내용이나 개선 의견을 남겨 주세요." required>${esc(d.text)}</textarea>${submit('직원 게시판에 등록')}</form></details>
-      ${topics||'<div class="bf-blank">아직 게시글이 없습니다.</div>'}</div>`;
+      <div class="bf-filter"><button type="button" data-feed="all" aria-pressed="${!d.only}">전체 글 ${ctx.data.posts.length}</button>
+        <button type="button" data-feed="feedback" aria-pressed="${d.only}">앱 의견 ${opinions.length}</button></div>
+      ${topics||'<div class="bf-blank">'+(d.only?'아직 등록된 의견이 없습니다.':'아직 게시글이 없습니다.')+'</div>'}</div>`;
+    root.querySelectorAll('[data-feed]').forEach(el=>el.onclick=()=>{d.only=el.dataset.feed==='feedback';ctx.redraw();});
+    root.querySelector('[data-category]').onchange=e=>{d.category=e.target.value;};
     root.querySelectorAll('details').forEach(el=>el.ontoggle=()=>{
       if(!root.contains(el))return;
       const id=el.dataset.id;
-      if(!id)d.open=el.open;else if(el.open)d.opened.add(id);else d.opened.delete(id);
+      if(el.classList.contains('bf-feedback'))d.feedback=el.open;
+      else if(!id)d.open=el.open;else if(el.open)d.opened.add(id);else d.opened.delete(id);
     });
     root.querySelectorAll('form').forEach(form=>{
-      const id=form.dataset.id;
-      form.oninput=e=>{if(id)d.reply.set(id,e.target.value);else d[e.target.dataset.control]=e.target.value;};
+      const id=form.dataset.id, feedback=form.hasAttribute('data-feedback');
+      form.oninput=e=>{if(id)d.reply.set(id,e.target.value);else if(e.target.dataset.control)d[e.target.dataset.control]=e.target.value;};
       form.onsubmit=async e=>{
         e.preventDefault();
-        const body=id?{post:id,text:d.reply.get(id)}:{title:d.title,text:d.text};
-        if(!body.text?.trim()||(!id&&!d.title.trim()))return ctx.notify('제목과 내용을 확인해 주세요.');
+        const body=id?{post:id,text:d.reply.get(id)}:feedback?{title:badge(d.category)+d.subject.trim(),text:d.opinion}:{title:d.title,text:d.text};
+        if(!body.text?.trim()||(!id&&!(feedback?d.subject:d.title).trim()))return ctx.notify('제목과 내용을 확인해 주세요.');
         if(await ctx.send(id?'comment':'post',body)){
-          if(id){d.reply.delete(id); d.opened.add(id);}else{d.title=d.text=''; d.open=false;}
+          if(id){d.reply.delete(id); d.opened.add(id);}
+          else if(feedback){d.subject=d.opinion='';d.feedback=false;d.only=true;}
+          else{d.title=d.text=''; d.open=false;d.only=false;}
           if(ctx.active())ctx.redraw();
         }
       };
@@ -102,14 +121,19 @@
         }
         ctx.drafts.ref=data.reference;
         const p=data.plan;
-        if(data.mySeq && p.status!=='conflict') text='내 배차 · '+data.mySeq+'순　';
+        if(data.role==='driver'&&!p.driver.length) text='기사 공유표 작성에서 차량·기사를 선택하고 ＋ 탕 추가로 시간표를 입력하세요. ';
+        if(data.mySeq && p.status!=='conflict') text+='내 배차 · '+data.mySeq+'순　';
         if(p.planned)text+='원장에 예정 자료가 있습니다. ';
         if(p.priorManagerDiff)text+='관리자 입력 이후 확정 원장에 변경이 있습니다. ';
         text+=p.status==='matched'?'기사·관리자 일치 기록을 확인했습니다.':'상황판의 이름을 우선합니다. 공유표는 실제 운행기록에 반영되지 않습니다.';
+        for(const loan of data.loans||[])text+=' '+loan.seq+'순 '+loan.trip+'탕부터 '+loan.vehicle+'호 → '+loan.offerVehicle+'호 대차 인수 확인. ';
         global.BusFieldPlan.render(root,ctx);
       }else if(tab==='inspect'){
         if(data.fromShared)text='공유표 기준 차량입니다. 실제 탑승 차량을 확인한 뒤 점검하세요.';
+        else if(data.role==='driver'&&!data.myVehicles?.length)text='배차 공유에서 내 노선의 상황판과 시간표를 직접 등록할 수 있습니다.';
         global.BusFieldInspection.render(root,ctx);
+      }else if(tab==='office'){
+        global.BusFieldOffice.render(root,ctx);
       }else board(root,ctx);
       caption.textContent=text;caption.hidden=!text;
     }

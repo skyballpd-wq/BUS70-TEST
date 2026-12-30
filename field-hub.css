@@ -49,3 +49,41 @@
 .bf-plan button,.bf-plan select,.bf-plan input{height:auto}
 .bf-main label,.bf-scope label{line-height:1.4}
 .bf-tabs button:active,.bf-feed button:active{transform:translateY(1px)}
+.bf-wrap .bf-tabs button{font-size:clamp(13px,3.6vw,16px);letter-spacing:-.035em;min-height:46px}
+.bf-feed .bf-feedback{padding:14px;color:#103750;border:1px solid #bfd7e5;border-radius:14px;background:#f0f7fb;min-width:0}
+.bf-feed .bf-feedback summary{color:#155476}
+.bf-feed .bf-feedback label{display:block;font-size:14px;font-weight:700;margin:12px 0 0}
+.bf-feed .bf-feedback select{display:block;width:100%;min-height:44px;background:white;color:#103750;border:1px solid #afc8d3;border-radius:9px;font:inherit;font-size:16px;margin-top:5px;padding:7px}
+.bf-feed .bf-filter{display:flex;gap:5px}
+.bf-wrap .bf-feed .bf-filter button{flex:1;padding:8px;font-size:15px;border-radius:9px;color:#425d70}
+.bf-wrap .bf-feed .bf-filter button[aria-pressed=true]{background:#103750;border-color:#103750;color:white}
+.bf-office{display:grid;gap:12px;margin-top:6px;line-height:1.55}
+.bf-office section{min-width:0;margin:0;padding:0;text-align:left}
+.bf-office section.bo-park{border:1px solid #badcd5;border-radius:14px;background:#edf8f6;padding:14px}
+.bf-office h2{margin:2px 0 7px;font-size:20px;color:#12384f}
+.bf-office h2 span{font-size:14px;font-weight:600;color:#526d7b}
+.bf-office section.bo-park strong{color:#00645f;font-size:18px}
+.bf-office small,.bf-office .bo-hint{display:block;color:#496171;font-weight:400;font-size:14px;line-height:1.5;margin:5px 0}
+.bf-office p{color:#1a384b;white-space:pre-wrap;margin:8px 0;font-size:15px}
+.bf-office .bo-vehicle{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;justify-content:space-between;border-top:1px solid #c2d9d6;padding-top:8px;margin-top:10px}
+.bf-office .bo-vehicle span{color:#21595a;font-size:14px}
+.bf-office details{margin:12px 0 0;border:1px solid #c8dbe2;border-radius:12px;padding:0 13px}
+.bf-office summary{cursor:pointer;font-weight:750;padding:13px 0;list-style-position:inside}
+.bf-office summary small{margin-bottom:0}
+.bf-office details[data-bo-id="create"]{background:#f2f7fa}
+.bf-office .bo-status{display:inline-block;font-size:13px;padding:2px 7px;margin-right:8px;border-radius:6px;background:#e0f3ed;color:#055e55}
+.bf-office ol{padding:0;list-style:none;margin:0 0 14px}
+.bf-office li{padding:10px 0 8px;border-top:1px solid #dde7eb}
+.bf-office li strong{font-size:15px}
+.bf-office .bo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:8px}
+.bf-office .bo-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.bf-office form{margin:6px 0 14px}
+.bf-office label{display:block;color:#284b61;font-weight:650;font-size:14px;margin:9px 0}
+.bf-office :is(input,select,textarea,button){width:100%;max-width:100%;min-width:0;min-height:44px;height:auto;border-radius:9px;border:1px solid #b7c8d1;padding:9px 10px;margin:4px 0 0;font:inherit;font-size:16px;box-shadow:none;background:white;color:#152e40;display:block}
+.bf-office textarea{resize:vertical;min-height:70px}
+.bf-office button{flex:1 1 auto;width:auto;cursor:pointer;margin:0;font-weight:750;background:#006c68;color:white;border:1px solid #006c68}
+.bf-office button[value=cancel],.bf-office button[value=reject]{color:#8d3530;border-color:#dfc1bd;background:#fff}
+.bf-office button[value=comment]{color:#164d68;border-color:#afc9da;background:#fff}
+.bf-office .bo-park form{margin-bottom:0}
+.bf-office form>button{width:100%}
+@media(max-width:360px){.bf-wrap .bf-tabs{padding:0 3px}.bf-wrap .bf-tabs button{font-size:13px}.bf-feed .bf-feedback,.bf-feed .bf-compose,.bf-feed .bf-topic{padding:11px}.bf-office .bo-grid{grid-template-columns:1fr}}

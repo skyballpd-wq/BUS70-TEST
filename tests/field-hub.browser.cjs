@@ -9,6 +9,7 @@ const base = path.resolve(__dirname,'..');
 const site = 'https://synthetic.test';
 const names = {driver:'시험기사',center:'시험정비',manager:'시험관리'};
 const events = [], errors = [];
+let parked=null, feedback=null, support=null;
 const sample=[{seq:1,vehicle:'9001',driverId:'driver',trips:[{no:1,start:'23:55',turn:'00:10',end:'00:40'}]}];
 const checks=['X',...Array(9).fill('O')];
 const expected=[
@@ -27,12 +28,23 @@ function request(body) {
   assert.ok(Object.hasOwn(names,role));
   assert.equal(body.action,'session');
   assert.equal(body.operation,'field36');
-  assert.ok(['inspect','plan','board'].includes(body.tab));
+  assert.ok(['inspect','plan','board','office'].includes(body.tab));
   assert.ok(!body.route || body.route==='70-2');
   if (body.op!=='read') {
     assert.match(body.requestId,/^req-[0-9a-f]{32}$/);
-    assert.deepEqual([role,body.op,body.payload],expected[events.length]);
-    events.push({op:body.op,...body.payload});
+    if(body.tab==='office'&&body.op==='park'){
+      assert.deepEqual([role,body.payload],['driver',{vehicle:'9001',note:'가상 주차'}]);
+      parked=body.payload;
+    }else if(body.tab==='office'&&body.op==='case'){
+      assert.deepEqual([role,body.payload],['manager',{action:'open',kind:'dispatch',vehicle:'9001',text:'합성 요청'}]);
+      support=body.payload;
+    }else if(body.tab==='board'&&body.op==='post'&&body.payload.title.startsWith('[앱 의견 · ')){
+      assert.deepEqual([role,body.payload],['manager',{title:'[앱 의견 · 오류 신고] 모의 화면',text:'<i>시험</i>'}]);
+      feedback=body.payload;
+    }else{
+      assert.deepEqual([role,body.op,body.payload],expected[events.length]);
+      events.push({op:body.op,...body.payload});
+    }
   }
   const n=events.length;
   const data={role,name:names[role],date:body.date,shift:body.shift,office:'가상',route:'70-2',
@@ -48,9 +60,16 @@ function request(body) {
     data.drivers=[{id:'driver',name:names.driver}];
     data.plan={version:n===0?0:n<8?1:2,driver:n?sample:[],manager:n>=8?sample:[],rows:n?sample:[],diffs:[],
       status:n===0?'empty':n<8?'shared':'matched',driverBy:n?names.driver:'',managerBy:n>=8?names.manager:''};
+  } else if(body.tab==='office'){
+    data.targetOffice='가상 지원';
+    data.loanVehicles=['9001'];
+    data.parking={location:'시험 구역',effective:'2099-01-01',vehicles:[{vehicle:'9001',parked:!!parked,note:parked?.note,at}]};
+    data.cases=support?[{...support,id:'fake',source:data.office,target:data.targetOffice,route:data.route,status:'requested',
+      version:1,actions:['comment'],history:[{action:'open',office:data.office,role:'manager',name:names.manager,text:support.text,at}]}]:[];
   } else {
     data.posts=n<3?[]:[{id:'example-topic',role:'driver',name:names.driver,at,title:'합성 안내',
       text:'게시판 <b>문자</b> 시험',comments:n<7?[]:[{id:'example-reply',role:'center',name:names.center,at,text:'정비부 답글 시험'}]}];
+    if(feedback)data.posts.unshift({id:'example-feedback',role:'manager',name:names.manager,at,...feedback,comments:[]});
   }
   return {fieldVersion:36,ok:true,data,revision:String(n)};
 }
@@ -85,6 +104,9 @@ function request(body) {
       loadOperationData=loadMasterAdmin=loadAdjustmentScheduleOptions=async()=>{};
       resumeDriverLocationIfAllowed=refreshCockpitWeather=startDriverFleetTimer=armDriverAlarms=()=>{};
       apiPost=async body=>{
+        if(body.operation==='staff37' && body.code==='A'.repeat(32))return {
+          ok:true,name:'시험정비',role:'center',shift:'B',office:'가상',token:'fake-center'
+        };
         if(body.operation!=='field36')return {ok:false,message:'합성 시험'};
         const result=await window.syntheticFieldRequest(body);
         if (window.holdRead&&body.op==='read') {
@@ -104,7 +126,7 @@ function request(body) {
     };
     const tab=async name=>{
       await click(q('[data-tab="'+name+'"]'));
-      await q({inspect:'.bf-ins',board:'.bf-feed',plan:'.bf-plan'}[name]).waitFor();
+      await q({inspect:'.bf-ins',board:'.bf-feed',plan:'.bf-plan',office:'.bf-office'}[name]).waitFor();
     };
     const login=async (role,verified=true)=>{
       await page.evaluate(({role,name,verified})=>{
@@ -174,6 +196,13 @@ function request(body) {
     await click(q('[data-inspect] button[type=submit]'));
     await q('.bi-status.submitted').waitFor();
     assert.equal(events.at(-1).marks.length,10);
+    await tab('office');
+    assert.equal(await q('[data-open]').count(),0);
+    await q('[data-park] textarea').fill('가상 주차');
+    await fit('driver parking');
+    await click(q('[data-park] button'));
+    await q('[data-park]').waitFor({state:'detached'});
+    assert.match(await q('.bo-park').innerText(),/가상 주차/);
     await tab('board');
     await click(q('.bf-compose summary'));
     await q('[data-control=title]').fill('합성 안내');
@@ -242,6 +271,28 @@ function request(body) {
     await click(q('.bf-topic summary'));
     assert.match(await q('.bf-comment').innerText(),/정비부 답글 시험/);
 
+    await tab('office');
+    assert.equal(await q('[data-park]').count(),0);
+    assert.match(await q('.bo-park').innerText(),/가상 주차/);
+    await click(q('[data-bo-id=create] summary'));
+    await q('[data-open] [name=vehicle]').selectOption('9001');
+    await q('[data-open] textarea').fill('합성 요청');
+    await fit('office request');
+    await click(q('[data-open] button'));
+    await click(q('[data-bo-id=case-fake] summary'));
+    assert.match(await q('[data-bo-id=case-fake]').innerText(),/합성 요청/);
+    await tab('board');
+    await click(q('.bf-feedback summary'));
+    await q('[data-category]').selectOption('오류 신고');
+    await q('[data-control=subject]').fill('모의 화면');
+    await q('[data-control=opinion]').fill('<i>시험</i>');
+    await click(q('.bf-feedback button'));
+    await q('[data-feed=feedback][aria-pressed=true]').waitFor();
+    assert.equal(await q('.bf-topic > p').innerText(),'<i>시험</i>');
+    await fit('feedback');
+    await click(q('[data-feed=all]'));
+    assert.equal(await q('.bf-topic').count(),2);
+
     await page.evaluate(()=>{window.holdRead=true;});
     await click(q('[data-f=refresh]'));
     await page.waitForFunction(()=>typeof window.releaseRead==='function');
@@ -254,7 +305,15 @@ function request(body) {
     assert.equal(await field.isVisible(),false);
     assert.equal(await q('.bf-main').textContent(),'');
     assert.equal(await page.locator('#busFieldOpen').isVisible(),false);
+    await click(page.locator('#busStaffLogin'));
+    await page.locator('#busStaff input[name=code]').fill('A'.repeat(32));
+    await click(page.locator('#busStaff button[type=submit]'));
+    await q('.bf-ins').waitFor();
+    assert.match(await q('[data-f=heading]').innerText(),/시험정비/);
+    assert.equal(await page.locator('#busStaffAdmin').isVisible(),false);
+    assert.equal(await page.evaluate(()=>Object.values(localStorage).join().includes('fake-center')),false);
+    await logout();
     assert.deepEqual(errors,[]);
-    console.log('Synthetic field hub: driver, service, manager, print, plan, replies, widths and delayed logout passed.');
+    console.log('Synthetic field hub: driver, service, manager, print, plan, replies, feedback, parking, office support, widths and delayed logout passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

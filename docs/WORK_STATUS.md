@@ -1,3 +1,9 @@
+## 2026-12-30 · Office coordination · web 89.37
+
+- Verified staff can use office-specific assignment, maintenance and vehicle handover requests, overnight parking confirmation, and employee feedback with comments. The field panel keeps approved driver submissions separate from dispatch records and shows confirmed loans by trip.
+- Master confirms staff in person before issuing individual, single-use access codes. Keep all staff data, authorization rules and service deployment private. Existing sharing preferences, official trips and confirmations must remain intact.
+- Browser scenarios use simulated records. Check office activation, vehicle handover and real device behaviour separately after service deployment.
+
 ## 2026-12-30 · Field operations · web 89.36
 
 - Signed-in field panel for mobile daily inspections, repair updates, office print forms, staff conversations and route plans. Shared plans keep independent submissions and flag mismatches without altering dispatch or trip records.
