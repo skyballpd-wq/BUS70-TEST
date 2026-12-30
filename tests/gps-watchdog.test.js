@@ -6,8 +6,8 @@ for(const change of [{visible:false},{active:false},{native:true},{paused:true},
 const html=fs.readFileSync('index.html','utf8');
 function extract(name){const a=html.indexOf('function '+name+'('),b=html.indexOf('{',a);assert(a>=0);let d=0;for(let i=b;i<html.length;i++){if(html[i]==='{')d++;if(html[i]==='}'&&!--d)return html.slice(a,i+1);}throw Error(name);}
 const callbacks=[],cleared=[],fixes=[];let now=1000;
-const c=vm.createContext({Date:{now:()=>now},navigator:{geolocation:{clearWatch:id=>cleared.push(id),watchPosition:(ok,error,options)=>{callbacks.push({ok,error,options});return callbacks.length;}}},browserLocationWatchId:null,browserLocationRequestAt:0,browserLocationGeneration:0,locationTrackingActive:true,hasNativeLocationBridge:()=>false,processDriverPosition:p=>fixes.push(p),updateLocationPanel(){},stopDriverLocationTracking(){c.locationTrackingActive=false;},locationPermissionState:'granted'});
-vm.runInContext(extract('requestBrowserLocation'),c);c.requestBrowserLocation();assert.equal(callbacks[0].options.maximumAge,0);
+const c=vm.createContext({lastSchedule:null,Date:{now:()=>now},navigator:{geolocation:{clearWatch:id=>cleared.push(id),watchPosition:(ok,error,options)=>{callbacks.push({ok,error,options});return callbacks.length;}}},browserLocationWatchId:null,browserLocationRequestAt:0,browserLocationGeneration:0,locationTrackingActive:true,hasNativeLocationBridge:()=>false,processDriverPosition:p=>fixes.push(p),updateLocationPanel(){},stopDriverLocationTracking(){c.locationTrackingActive=false;},locationPermissionState:'granted'});
+vm.runInContext(extract('requestBrowserLocation'),c);c.lastSchedule={personalShared:true};c.requestBrowserLocation();assert.equal(callbacks.length,0);c.lastSchedule=null;c.requestBrowserLocation();assert.equal(callbacks[0].options.maximumAge,0);
 now=22000;c.requestBrowserLocation();assert.deepEqual(cleared,[1]);
 callbacks[0].ok({timestamp:now});assert.equal(fixes.length,0,'cancelled listener cannot restore old state');
 callbacks[1].ok({timestamp:now});assert.equal(fixes.length,1);

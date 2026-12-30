@@ -32,7 +32,8 @@
     const age=now-bus?.fetchedAt;
     if(bus?.available!==true||bus.source!=='GBIS'||!Number.isFinite(bus.fetchedAt)||age<0||age>90000||
        !Number.isSafeInteger(bus.stationSeq)||bus.stationSeq<1||!bus.stationId)return '경기버스정보 · 현재 위치 미확인';
-    return '경기버스정보 · '+(bus.stationName||'정류소 '+bus.stationId)+' ('+bus.stationSeq+'번째) · '+Math.floor(age/1000)+'초 전 조회';
+    const grade=Number.isInteger(bus.crowded)&&bus.crowded>0&&bus.crowded<=4?['','여유','보통','혼잡','매우혼잡'][bus.crowded]:'혼잡도 미수신';
+    return '경기버스정보 · '+(bus.stationName||'정류소 '+bus.stationId)+' ('+bus.stationSeq+'번째) · '+Math.floor(age/1000)+'초 전 조회 · '+grade;
   }
   function policy(d){
     const role={driver:'기사 · 본인 기록과 소속 노선 공유표',manager:'소장 · 담당 영업소 배차 대조와 협조 요청',
