@@ -35,7 +35,7 @@
         if(!body.text?.trim()||(!id&&!d.title.trim()))return ctx.notify('제목과 내용을 확인해 주세요.');
         if(await ctx.send(id?'comment':'post',body)){
           if(id){d.reply.delete(id); d.opened.add(id);}else{d.title=d.text=''; d.open=false;}
-          if(ctx.active())board(root,ctx);
+          if(ctx.active())ctx.redraw();
         }
       };
     });
@@ -91,7 +91,7 @@
       const gen=epoch;
       const ctx={data,role:data.role,office:data.office==='춘의'?'춘의동':data.office,
         route:data.route,date:data.date,shift:data.shift,drafts:drafts[scopeId]||(drafts[scopeId]={}),
-        active:()=>gen===epoch,notify:s=>{if(gen===epoch)notice(s);},escape:esc,
+        active:()=>gen===epoch,redraw:()=>{if(gen===epoch&&current)draw(current);},notify:s=>{if(gen===epoch)notice(s);},escape:esc,
         send:(op,b)=>gen===epoch&&sync(op,b)};
       let text='';
       if(tab==='plan'){
