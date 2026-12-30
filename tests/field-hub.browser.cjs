@@ -203,6 +203,17 @@ function request(body) {
     const action=name=>click(q('[data-bp="'+name+'"]'));
     await login('driver',false);
     await login('driver');
+    await page.evaluate(()=>{
+      const date=document.getElementById('workDate').value,route='70-2',shift='B';
+      lastSchedule={ok:true,type:'WORK',date,route,driverId:currentDriverId,readOnly:true,personalShared:true,verificationStatus:'shared',sharedVersion:1,
+        scheduleSource:'DRIVER_SHARED',leaveContext:{date,shift,available:true},dispatch:{seq:1,date,shift,route,vehicleNo:'9901'},vehicle:{no:'9901',route},
+        trips:[{trip:1,sequence:1,startTime:'21:50',turnTime:'23:10',endTime:'00:45'}]};
+      renderSchedule();
+    });
+    assert.match(await page.locator('#scheduleResult').textContent(),/본인 안내용.*익일 00:45/);
+    assert.equal(await page.locator('#scheduleResult .bf-own button').count(),3);
+    assert.equal(await page.locator('#scheduleResult .bf-own').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await page.evaluate(()=>{lastSchedule=null;renderSchedule();});
     assert.equal(await q('[data-inspect]').count(),0);
     await tab('plan');
     await action('edit');
@@ -267,10 +278,14 @@ function request(body) {
     assert.equal(await q('[data-f=date]').inputValue(),clockDate);
     await fit('clock completed');
     await tab('board');
-    await click(q('.bf-compose summary'));
+    await click(q('.bf-compose > summary'));
     await q('[data-control=title]').fill('합성 안내');
-    await q('[data-control=text]').fill('게시판 <b>문자</b> 시험');
-    await click(q('.bf-compose button'));
+    await click(q('.bf-compose [data-voice] > summary'));
+    await q('.bf-compose [data-voice] textarea').fill('게시판 <b>문자</b> 시험');
+    await click(q('.bf-compose [data-read]'));
+    await click(q('.bf-compose [data-apply]'));
+    assert.equal(await q('[data-control=text]').inputValue(),'게시판 <b>문자</b> 시험');
+    await click(q('.bf-compose button[type=submit]'));
     await q('.bf-topic').waitFor();
     assert.equal(await q('.bf-topic > p').innerText(),'게시판 <b>문자</b> 시험');
     await fit('staff feed');
@@ -289,9 +304,9 @@ function request(body) {
     await tab('plan');
     assert.equal(await q('[data-bp=edit]').count(),0);
     await tab('board');
-    await click(q('.bf-topic summary'));
-    await q('.bf-topic textarea').fill('정비부 답글 시험');
-    await click(q('.bf-topic button'));
+    await click(q('.bf-topic > details[data-id] > summary'));
+    await q('.bf-topic textarea[data-control]').fill('정비부 답글 시험');
+    await click(q('.bf-topic button[type=submit]'));
     await q('.bf-comment').waitFor();
     assert.match(await q('.bf-comment').innerText(),/정비부 답글 시험/);
     await logout();
@@ -340,7 +355,7 @@ function request(body) {
     assert.doesNotMatch(roster,/출근길|귀가|00:20:00/);
     await fit('clock manager');
     await tab('board');
-    await click(q('.bf-topic summary'));
+    await click(q('.bf-topic > details[data-id] > summary'));
     assert.match(await q('.bf-comment').innerText(),/정비부 답글 시험/);
 
     await tab('office');
@@ -354,11 +369,11 @@ function request(body) {
     await click(q('[data-bo-id=case-fake] summary'));
     assert.match(await q('[data-bo-id=case-fake]').innerText(),/합성 요청/);
     await tab('board');
-    await click(q('.bf-feedback summary'));
+    await click(q('.bf-feedback > summary'));
     await q('[data-category]').selectOption('오류 신고');
     await q('[data-control=subject]').fill('모의 화면');
     await q('[data-control=opinion]').fill('<i>시험</i>');
-    await click(q('.bf-feedback button'));
+    await click(q('.bf-feedback button[type=submit]'));
     await q('[data-feed=feedback][aria-pressed=true]').waitFor();
     assert.equal(await q('.bf-topic > p').innerText(),'<i>시험</i>');
     await fit('feedback');

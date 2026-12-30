@@ -405,6 +405,7 @@
       out += '<div class="bp-flex">';
       if (other.length) out += button('copy',opposite+' 복사','bp-grow');
       out += button('reset','초안 버리기','bp-delete')+'</div>';
+      if(window.BusFieldVoice)out+='<div data-bp-dialog></div>';
       out += scanner(d);
       out += `<details class="bp-card" data-bp-bulk ${d.open?'open':''}><summary>여러 줄 붙여넣기</summary>
         ${muted('한 줄에 순번, 차량, 기사명 순으로 입력하세요. 시간표가 있으면 탕, 출발, 회차, 도착을 이어 쓰세요. 같은 순번의 여러 탕은 줄을 나눕니다.')}
@@ -453,6 +454,25 @@
       const content = state.scanning ? '<div role="status" class="bp-card">기기에서 사진을 읽고 있습니다. 이 화면을 유지하세요.</div>' : state.busy ? '<div role="status" class="bp-card">저장 중입니다…</div>' :
         editable && state.editing ? state.review ? reviewBoard() : editBoard() : readBoard();
       shell.innerHTML = '<div class="bp-feedback"></div>'+content;
+      const voice = $('[data-bp-dialog]');
+      if(window.BusFieldVoice && voice && editable && state.editing && !state.review && state.draft){
+        const draft=state.draft;
+        const live=()=>active() && shell.contains(voice) && draft===state.draft && !state.busy &&
+          !state.review && state.editing && !state.scanning && !ctx.busy?.() && !isStale();
+        if(isStale())voice.textContent='최신 표와 비교한 뒤 대화 입력을 사용할 수 있습니다.';
+        else window.BusFieldVoice.mount(voice,{
+          active:live,drivers,vehicles,scope:[office,route+'번',date,shift+'조'].join(' · '),
+          getRows:()=>draft.rows,validate:rows=>checked(rows,vehicles,drivers),
+          commit:(rows,seq)=>{
+            if(!live()) return;
+            const first=draft.rows[0];
+            if(!draft.dirty && !draft.base.length && draft.rows.length===1 && rows.length===2 &&
+               first.seq===1 && !first.vehicle && !first.driverId && !first.trips.length)rows=rows.slice(1);
+            draft.rows=rows; draft.dirty=true; state.error='';
+            draw();editFocus('r'+rows.findIndex(r=>+r.seq===seq)+'vehicle');
+          }
+        });
+      }
       showPhoto();
       const scan = state.draft?.scanner && $('[data-bp-scanner]');
       if (scan) scan.ontoggle = () => { if (state.draft?.scanner && shell.contains(scan)) state.draft.scanner.open=scan.open; };
