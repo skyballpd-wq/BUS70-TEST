@@ -1,3 +1,8 @@
+## 2026-12-30 · Field operations · web 89.36
+
+- Signed-in field panel for mobile daily inspections, repair updates, office print forms, staff conversations and route plans. Shared plans keep independent submissions and flag mismatches without altering dispatch or trip records.
+- The panel requires a compatible authorized service. Synthetic tests cover the public UI. Check live role scopes, device refresh and paper alignment separately.
+
 ## 2026-12-18 · Office filters for live vehicle spacing · web 89.26
 
 - Live monitoring has its own route selector. It uses the signed-in account's server response and never extends the shared dispatch selector. Managers see their office. Master can filter by office or review all routes, including unassigned ones.

@@ -923,6 +923,7 @@
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8935">
 <link rel="stylesheet" href="./passenger-meter.css?v=8935">
+<link rel="stylesheet" href="./field-hub.css?v=8936">
 <link rel="stylesheet" href="./driver-times.css?v=8930">
 <link rel="stylesheet" href="./tap-feedback.css?v=8931">
 <link rel="stylesheet" href="./manager-live.css?v=8928">
@@ -1018,7 +1019,7 @@
     </section>
 
 
-    <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button type="button" id="driverInstallMenu" hidden>설치 안내</button><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
+    <div id="sessionBar" class="session-bar" hidden><strong id="sessionGreeting"></strong><button type="button" id="busFieldOpen" aria-haspopup="dialog" hidden>현장 업무</button><button type="button" id="driverInstallMenu" hidden>설치 안내</button><button id="logoutButton" type="button">로그아웃 · 기사 변경</button></div>
     <dialog id="driverInstallDialog" aria-labelledby="driverInstallTitle" aria-describedby="driverInstallHelp">
       <h2 id="driverInstallTitle"></h2>
       <p id="driverInstallHelp"></p>
@@ -1444,7 +1445,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.35
+    소신여객 통합 운행관리 TEST · v89.36
   </footer>
 
 </div>
@@ -1462,6 +1463,9 @@
 <script src="./manager-replacement.js?v=8821"></script>
 <script src="./operations-notices.js?v=898"></script>
 <script src="./maintenance-board.js?v=895"></script>
+<script src="./field-inspection.js?v=8936"></script>
+<script src="./field-plan.js?v=8936"></script>
+<script src="./field-hub.js?v=8936"></script>
 <script src="./driver-automation.js?v=8919"></script>
 <script src="./driver-recording.js?v=8913"></script>
 <script src="./passenger-meter.js?v=8935"></script>
@@ -1687,7 +1691,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.35";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.36";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1806,6 +1810,7 @@
     document.getElementById("workChangeDate").value = calendarDateInSeoul();
     document.getElementById("incidentDate").value = calendarDateInSeoul();
     document.getElementById("adjustmentDate").value = calendarDateInSeoul();
+    globalThis.BusFieldHub && busField?.start(verified && authToken ? {driver:!currentRole,shift:driver.shift} : null);
     installGuide.start(verified && authToken ? currentDriverId : "", currentRole);
     if(!verified)return;
     globalThis.pilotDevices?.start();
@@ -1887,6 +1892,7 @@
   }
 
   function clearLocalAuth() {
+    globalThis.BusFieldHub && busField?.reset();
     managerShareVerified=false;
     clearDispatchShare();
     globalThis.BusPhotoPanel?.reset(true);
@@ -4980,7 +4986,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.35'
+    native:hasAndroidBridge,version:'89.36'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
@@ -5131,6 +5137,10 @@
     if(!driverAlertSettings.voice){document.getElementById("alertStatus").textContent="음성 안내를 켜고 설정을 저장한 뒤 시험하세요.";return;}
     fireDriverAlert("음성 시험","음성 시험입니다. 안내가 들리는지 확인해 주세요.");
     document.getElementById("alertStatus").textContent="휴대폰 음량을 확인하세요. 화면을 닫은 상태의 알람 시험은 아닙니다.";
+  });
+  const busField = globalThis.BusFieldHub?.create({
+    button:document.getElementById("busFieldOpen"),serviceDate:serviceDateInSeoul,
+    request:args=>apiPost({...args,action:"session",operation:"field36",token:authToken},30000)
   });
   const installGuide = Bus70DriverInstall.init({
     native: () => hasAndroidBridge() || hasNativeLocationBridge(),

@@ -1,0 +1,51 @@
+#sessionBar #busFieldOpen {background:#006d68;color:white;font-weight:750;min-height:42px;padding:9px 14px}
+#busField {padding:0;border:0;inset:0;margin:0;position:fixed;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;z-index:99999;background:#eef4f6;overflow:auto;overscroll-behavior:contain;color:#152e40;font:16px/1.48 system-ui,"Malgun Gothic",sans-serif;text-align:left;word-break:keep-all;overflow-wrap:anywhere}
+#busField:not([open]),#busField [hidden]{display:none!important}
+#busField::backdrop{background:#122b39aa}
+#busField *{box-sizing:border-box}
+.bf-wrap{max-width:960px;margin:0 auto;background:white;min-height:100%;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.bf-top,.bf-actions,.bf-label,.bf-tabs,.bf-scope,.bf-time,.bf-meta{display:flex;gap:8px;align-items:center}
+.bf-top{padding:calc(12px + env(safe-area-inset-top)) 15px 10px;background:#103750;color:white;justify-content:space-between}
+.bf-top small{font-size:12px;color:#c3e7e4;letter-spacing:.05em;display:block;font-weight:700}
+.bf-top strong{font-size:21px}
+.bf-tabs{position:sticky;top:0;z-index:4;padding:0 8px;background:white;border-bottom:1px solid #d8e1e5;gap:0}
+.bf-wrap :is(.bf-tabs,.bf-top,.bf-time,.bf-feed) button,.bf-scope :is(input,select),.bf-feed :is(input,textarea){font:inherit;font-size:16px;line-height:1.35;min-height:43px;padding:9px 12px;border:1px solid #b7c8d1;border-radius:9px;margin:0;background:white;color:#152e40;width:auto;height:auto;box-shadow:none;max-width:100%;min-width:0}
+.bf-wrap :is(.bf-tabs,.bf-top,.bf-time,.bf-feed) button{cursor:pointer;font-weight:700}
+.bf-wrap .bf-top button{background:#fff1;border-color:#ffffff6b;color:white;font-size:14px}
+.bf-wrap .bf-tabs button{flex:1;border:0;border-radius:0;white-space:nowrap;color:#546d79;padding:13px 1px;font-size:clamp(14px,3.7vw,17px);border-bottom:3px solid transparent}
+.bf-wrap .bf-tabs button[aria-pressed=true]{color:#006d68;border-color:#00746e}
+.bf-wrap :is(button,input,textarea,select):focus-visible{outline:3px solid #2298b2;outline-offset:2px}
+.bf-wrap button:disabled{opacity:.56;cursor:default}
+.bf-scope{padding:12px 14px 0;align-items:flex-end;flex-wrap:wrap}
+.bf-scope label{display:grid;flex:1 1 auto;gap:4px;font-size:12px;color:#516a7b;font-weight:700;min-width:0;margin:0}
+.bf-scope label:first-child{flex-basis:180px}
+.bf-scope :is(input,select){width:100%;padding:8px}
+.bf-time{padding:10px 14px;justify-content:space-between;color:#536978;font-size:13px}
+.bf-wrap .bf-time button{font-size:13px;min-height:36px;padding:6px 9px}
+.bf-msg,.bf-caption{margin:0 14px 12px;padding:11px 12px;background:#e7f5f1;color:#145b54;border-radius:9px;font-size:14px}
+.bf-msg{position:sticky;top:55px;z-index:3;box-shadow:0 1px 4px #15334715}
+.bf-msg.warn{background:#fff3db;color:#853600}
+.bf-main{padding:0 14px}
+.bf-feed{display:grid;gap:14px;padding-top:4px}
+.bf-feed .bf-topic,.bf-compose{padding:14px;border:1px solid #d2dfe5;border-radius:14px;min-width:0}
+.bf-feed summary{cursor:pointer;font-weight:750;list-style-position:inside;padding:4px 0}
+.bf-feed .bf-compose{color:#006d68;background:#f0faf8}
+.bf-feed :is(input,textarea){display:block;width:100%;margin:8px 0;resize:vertical}
+.bf-feed textarea{min-height:86px}
+.bf-feed p{margin:9px 0;white-space:pre-wrap;font-size:16px;line-height:1.65;color:#132f41;overflow-wrap:anywhere}
+.bf-feed .bf-meta,.bf-info{font-size:13px;line-height:1.6;color:#536978}
+.bf-meta{gap:6px;flex-wrap:wrap}.bf-meta time{margin-left:auto}
+.bf-feed .bf-tag{font-size:12px;font-weight:700;background:#e6f2f1;color:#17675f;padding:2px 7px;border-radius:5px}
+.bf-feed h3{font-size:18px;line-height:1.4;margin:12px 0 2px;color:#152e40}
+.bf-feed .bf-comment{background:#f3f7f9;padding:11px 12px;margin:9px 0;border-radius:10px}
+.bf-feed .bf-comment p{font-size:15px;margin-bottom:0}
+.bf-feed .bf-actions{justify-content:flex-end}
+.bf-feed .bf-actions button{background:#006d68;color:white;border:1px solid #006d68}
+.bf-feed .bf-blank{text-align:center;padding:36px 8px;color:#546d79}
+@media(max-width:480px){.bf-scope label:first-child{flex-basis:100%}.bf-main{padding:0 10px}.bf-scope,.bf-time{padding-left:10px;padding-right:10px}.bf-feed .bf-topic{padding:12px}}
+.bf-ins button{margin:0;width:auto;height:auto}
+.bf-ins .bi-check label{margin:0;display:block}
+.bf-wrap button,.bf-wrap input,.bf-wrap textarea,.bf-wrap select{font-family:inherit;touch-action:manipulation}
+.bf-plan button,.bf-plan select,.bf-plan input{height:auto}
+.bf-main label,.bf-scope label{line-height:1.4}
+.bf-tabs button:active,.bf-feed button:active{transform:translateY(1px)}
