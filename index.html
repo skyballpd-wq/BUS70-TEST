@@ -1448,7 +1448,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.42
+    소신여객 통합 운행관리 TEST · v89.43
   </footer>
 
 </div>
@@ -1480,7 +1480,7 @@
 <script src="./driver-automation.js?v=8919"></script>
 <script src="./driver-recording.js?v=8913"></script>
 <script src="./passenger-meter.js?v=8935"></script>
-<script src="./driver-cockpit.js?v=8935"></script>
+<script src="./driver-cockpit.js?v=8943"></script>
 <script src="./driver-headway.js?v=8935"></script>
 <script src="./driver-journey.js?v=899"></script>
 <script src="./driver-times.js?v=8930"></script>
@@ -1703,7 +1703,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.42";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.43";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -3278,9 +3278,49 @@
   function roadSafetySelected(){return Boolean(currentDriverId)&&localStorage.getItem('bus70.safety.'+currentDriverId)==='Y';}
   function nativeRoadSafety(){return Boolean(window.Bus70Android)&&Number(nativeAppVersion)>=88;}
   let voiceTestStatus='';
-  let speechBoostEnabled=null;
-  function renderSpeechBoost(){const button=document.getElementById('driverSpeechBoost');if(button){button.disabled=speechBoostEnabled===null;button.textContent=speechBoostEnabled===null?'음성 강조 확인 중':speechBoostEnabled?'음성 강조 켜짐':'음성 강조 꺼짐';button.setAttribute('aria-pressed',String(speechBoostEnabled===true));}}
-  window.bus70SpeechAudioSettings=function(payload){try{const data=typeof payload==='string'?JSON.parse(payload):payload;if(typeof data.enabled==='boolean'){speechBoostEnabled=data.enabled;renderSpeechBoost();}}catch(ignore){}};
+  // The saved device preference and the most recent playback report are independent.
+  let speechBoostEnabled=null, speechBoostTimer=0, speechBoostFailed=false;
+  function renderSpeechBoost(root=document){
+    const button=root.querySelector('#driverSpeechBoost'),status=root.querySelector('#driverSpeechBoostStatus');
+    if(!button||!status)return;
+    const pending=Boolean(speechBoostTimer), known=speechBoostEnabled!==null;
+    button.disabled=pending;
+    if(known)button.setAttribute('aria-pressed',String(speechBoostEnabled));
+    else button.removeAttribute('aria-pressed');
+    if(pending){
+      button.textContent=known?'음성 강조 변경 중':'음성 강조 확인 중';
+      status.textContent=known?'앱에서 설정을 저장하고 있습니다.':'앱에서 현재 설정을 확인하고 있습니다.';
+    }else if(speechBoostFailed){
+      button.textContent='설정 다시 확인';
+      status.textContent='음성 강조 설정을 확인하지 못했습니다. 다시 확인해 주세요.';
+    }else{
+      button.textContent=speechBoostEnabled?'음성 강조 켜짐':'음성 강조 꺼짐';
+      status.textContent=speechBoostEnabled?'현재 설정 · 음성 강조 켜짐. 지원 기기에서 다음 음성부터 적용됩니다.':
+        '현재 설정 · 음성 강조 꺼짐. 다음 음성은 기본 음량으로 재생됩니다.';
+    }
+  }
+  function requestSpeechBoost(){
+    if(speechBoostTimer)return;
+    const fail=()=>{
+      clearTimeout(speechBoostTimer);speechBoostTimer=0;
+      speechBoostEnabled=null;speechBoostFailed=true;renderSpeechBoost();
+    };
+    speechBoostFailed=false;
+    speechBoostTimer=setTimeout(fail,3000);
+    renderSpeechBoost();
+    try{
+      if(speechBoostEnabled===null)window.Bus70Android.speechAudioSettings();
+      else window.Bus70Android.setSpeechBoost(!speechBoostEnabled);
+    }catch(error){fail();}
+  }
+  window.bus70SpeechAudioSettings=function(payload){
+    try{
+      const data=typeof payload==='string'?JSON.parse(payload):payload;
+      if(typeof data?.enabled!=='boolean')return;
+      clearTimeout(speechBoostTimer);speechBoostTimer=0;
+      speechBoostEnabled=data.enabled;speechBoostFailed=false;renderSpeechBoost();
+    }catch(ignore){/* An invalid reply must not confirm a change. */}
+  };
   function voiceTestLabel(result){
     const states={queued:'재생 요청 접수',started:'음성 재생 시작',completed:'음성 재생 완료',failed:'음성 재생 실패'};
     const reasons={engine:'한국어 음성 엔진 확인 필요',busy:'다른 안내 재생 중',muted:'미디어 음소거',focus:'다른 앱이 오디오 사용 중'};
@@ -3288,8 +3328,8 @@
     const volume=result.mediaVolume===undefined?'':' · 미디어 '+result.mediaVolume+'/'+result.mediaMax;
     const alarm=result.alarmVolume===undefined?'':' · 알람음 '+result.alarmVolume+'/'+result.alarmMax;
     const connected=Array.isArray(result.connectedOutputs)&&result.connectedOutputs.length?' · 연결 장치: '+result.connectedOutputs.join(', '):'';
-    const boost={ready:' · 강조 처리 연결(+6 dB)',off:' · 음성 강조 꺼짐',unsupported:' · 기기 강조 미지원, 기본 음성 재생'}[result.speechBoostState]||'';
-    return (result.versionCode?'앱 '+result.versionCode+' · ':'')+phase+volume+alarm+boost+(reasons[result.reason]?' · '+reasons[result.reason]:'')+connected+(result.communicationMode?' · 통화용 오디오 모드':'');
+    const boost={ready:' · 시험 당시 강조 연결(+6 dB)',off:' · 시험 당시 강조 꺼짐',unsupported:' · 기기 강조 미지원, 기본 음성 사용'}[result.speechBoostState]||'';
+    return '최근 음성 시험 · '+(result.versionCode?'앱 '+result.versionCode+' · ':'')+phase+volume+alarm+boost+(reasons[result.reason]?' · '+reasons[result.reason]:'')+connected+(result.communicationMode?' · 통화용 오디오 모드':'');
   }
   function renderVoiceTestStatus(){const status=document.getElementById('driverVoiceTestResult');if(status){status.hidden=!voiceTestStatus;status.textContent=voiceTestStatus;}}
   window.bus70SafetyVoiceTest=function(payload){try{const event=typeof payload==='string'?JSON.parse(payload):payload;globalThis.pilotDevices?.voice(event.state);voiceTestStatus=voiceTestLabel(event);renderVoiceTestStatus();}catch(ignore){}};
@@ -3540,7 +3580,9 @@
         trip:context.trip.trip,running:running||preview,turned:Boolean(context.log.actualTurn),
         paused:!locationTrackingActive||localStorage.getItem(driverLocationPreference())==="N"||!running};
       const view=Bus70Cockpit.reception(path,liveFleet,navigation,scope,at,typeof headwayState==="undefined"?null:headwayState.history);
-      const peers=view.peers,ref=view.ref;
+      const peers=view.peers,ref=view.ref,plan=Bus70Cockpit.ringPlan(context.trip,path);
+      const others=!currentRole&&authToken&&currentDriverId&&liveFleet.requestScope===driverLiveRequestScope()
+        ?Bus70Cockpit.fleetDots(path,liveFleet,navigation,scope,at,peers,plan,lastSchedule.routeProfile?.stops):[];
       updateHeadwayCards(context,navigation,peers);
       if(typeof headwayState!=="undefined")headwayState.history=view.history;
       let peerLabel=document.getElementById("driverRingPeers");
@@ -3548,10 +3590,7 @@
         peerLabel=el("div",null,"ring-peer-label");peerLabel.id="driverRingPeers";
         (ring.closest(".orbit-route")||ring).insertAdjacentElement("afterend",peerLabel);
       }
-      if(!peerLabel.childElementCount)[["앞","#2563eb"],["내 차","#7c3aed"],["뒤","#c25916"]].forEach(([label,color])=>{
-        const item=el("span",label);item.style.setProperty("--peer-color",color);peerLabel.append(item);
-      });
-      peerLabel.setAttribute("aria-label",Bus70Cockpit.ringPeerLabel(peers)||"앞차·뒷차 위치 수신 대기");
+      Bus70Cockpit.fleetLegend(peerLabel,peers,others);
       let basis=document.getElementById("driverPeerBasis");
       if(!basis){basis=el("small",null,"peer-basis");basis.id="driverPeerBasis";peerLabel.insertAdjacentElement("afterend",basis);}
       basis.hidden=false;peerLabel.hidden=false;
@@ -3568,7 +3607,7 @@
       const total=navigation.tripStopCount||path?.stops.length||0;
       const passed=ref?ref.index+1:tripProgress===100?total:(navigation.configured||navigation.retained)?navigation.tripPassedStops:0;
       Bus70Cockpit.drawRing(ring,total,passed,ref?.percent??tripProgress,ref?'provider':Boolean(navigation.retained),
-        Bus70Cockpit.movement(lastDriverPosition,at,delayed||!navigation.configured),peers,Bus70Cockpit.ringPlan(context.trip,path));
+        Bus70Cockpit.movement(lastDriverPosition,at,delayed||!navigation.configured),peers,plan,others);
       if(delayed){
         const percent=ref?'약 '+ref.percent+'%':navigation.retained?tripProgress+'%':'진행률 확인 중';
         const detail=ref?'경기정보 참고':navigation.retained?'마지막 '+Bus70Cockpit.ageLabel(Number(navigation.timestamp),at):reason;
@@ -3631,6 +3670,22 @@
   }
 
   let journeyState={},journeyReceipts={},journeyReceiptOwner="";
+  // A GPS timestamp can belong to a fix well beyond the starting point.
+  // Annotate the saved observation only. Never infer a time from distance.
+  function outsideDepartureMeters(data,trip,raw){
+    if(!raw?.actualStart||raw.startRecordMode!=="GPS 자동"||!trip?.startLocation||data?.personalShared||
+       !hasNumericValue(raw.startLatitude)||!hasNumericValue(raw.startLongitude)||!hasNumericValue(raw.startAccuracyM))return null;
+    const binding=driverAssignmentBinding(data);
+    if(!binding.ready||binding.dispatchId!==raw.dispatchId||binding.vehicleId!==raw.vehicleId||
+       binding.sequence!==Number(raw.sequence)||Number(raw.trip)!==Number(trip.trip)||
+       String(raw.route)!==String(data.route)||raw.date!==document.getElementById("workDate").value)return null;
+    const origin=tripLocationPoint(trip,"start"),fix={lat:Number(raw.startLatitude),lng:Number(raw.startLongitude)};
+    const accuracy=Number(raw.startAccuracyM);
+    if(!origin||!Bus70Automation.validPoint(fix)||accuracy<0||accuracy>60)return null;
+    const meters=Bus70Automation.distance(origin,fix);
+    return meters>origin.radiusM+Math.max(30,accuracy)?Math.round(meters):null;
+  }
+
   function updateDriverJourneyPoints(context,navigation,live,turnModel){
     if(!context||typeof Bus70Journey==='undefined')return;
     const date=document.getElementById('workDate').value,scope={...driverAssignmentBinding(lastSchedule),date,route:String(lastSchedule.route)};
@@ -3643,6 +3698,11 @@
     if(host&&typeof Bus70Times!=='undefined'){
       const clock=(at,seconds)=>Bus70Journey.clock(at,date,seconds);
       const times=Bus70Times.model(context.trip,context.log,log,turnModel,model,live,input.now,clock);
+      const startRow=times.find(row=>row.key==='start');
+      if(startRow?.kind==='actual'&&outsideDepartureMeters(lastSchedule,context.trip,context.log)!==null){
+        startRow.text='관측 '+clock(startRow.at,true);
+        startRow.hint='출발지 밖에서 관측된 GPS 시각입니다. 운행기록에서 위치를 확인하세요.';
+      }
       const origin=lastSchedule.routeProfile?.stops?.find(s=>s.origin)?.name;
       const records={...log,controlAt:actualMoment(date,context.log.actualControl)?.getTime(),
         returnAt:actualMoment(date,context.log.deadheadReturnedAt)?.getTime()};
@@ -3686,6 +3746,15 @@
     if(typeof Bus70Automation==="undefined")return;
     (data.trips||[]).forEach(trip=>{const points=Bus70Automation.resolvePoints(trip,data.routeProfile?.stops||[]);["start","turn","end","control","return"].forEach(phase=>{if(points[phase])trip[phase+"Location"]={...points[phase]};else delete trip[phase+"Location"];});
       const path=Bus70Automation.course(trip,data.routeProfile?.stops||[]);
+      // Only pass the verified starting occurrence for this leg. GPS-only
+      // overrides and previous route profiles cannot identify a GBIS departure.
+      const origin=path?.stops?.[0],start=trip.startLocation;
+      if(start){
+        delete start.departureOrder;
+        const order=Number(origin?.order);
+        if(Number.isSafeInteger(order)&&order>0&&Number(start.order)===order&&
+           origin.id&&start.referenceId===origin.id)start.departureOrder=order;
+      }
       if(path){const indices={start:0,turn:path.turnIndex,end:path.stops.length-1,control:path.controlIndex};Object.entries(indices).forEach(([phase,i])=>{const point=trip[phase+"Location"];if(!point||i<0)return;if(i>0)point.approachBearing=Bus70Automation.bearing(path.stops[i-1],path.stops[i]);if(i<path.stops.length-1)point.departureBearing=Bus70Automation.bearing(path.stops[i],path.stops[i+1]);});}
     });
   }
@@ -3772,8 +3841,14 @@
   function renderDriverLiveDashboard(root,data){
     const context=driverDisplayedContext(data),d=data.dispatch||{},vehicle=data.vehicle||{},box=el("section",undefined,"driver-live-dashboard cockpit orbit-cockpit");box.id="driverLiveDashboard";const safety=el("div",null,"road-safety");safety.id="driverRoadSafety";const safetyText=el("span","안전경고 자료 확인 중","road-safety-status"),safetyButton=el("button","경고음 켜기","secondary");safetyButton.type="button";safetyButton.id="roadSafetyEnable";safety.hidden=!isDisplayedTripLive(data);safetyButton.addEventListener("click",()=>enableRoadSafetyAudio());const safetyTest=el("button","음성 시험","secondary");safetyTest.type="button";safetyTest.addEventListener("click",testRoadSafetyAudio);const voiceResult=el("div",voiceTestStatus,"voice-test-result");voiceResult.id="driverVoiceTestResult";voiceResult.setAttribute("role","status");voiceResult.setAttribute("aria-live","polite");voiceResult.hidden=!voiceTestStatus;safety.append(safetyText,safetyButton,safetyTest);
     if(typeof window.Bus70Android?.speechAudioSettings==='function'&&typeof window.Bus70Android?.setSpeechBoost==='function'){
-      const boostButton=el('button',speechBoostEnabled===true?'음성 강조 켜짐':'음성 강조 확인 중','secondary');boostButton.id='driverSpeechBoost';boostButton.type='button';boostButton.disabled=speechBoostEnabled===null;boostButton.setAttribute('aria-pressed',String(speechBoostEnabled===true));boostButton.addEventListener('click',()=>{if(speechBoostEnabled!==null){boostButton.disabled=true;window.Bus70Android.setSpeechBoost(!speechBoostEnabled);}});safety.append(boostButton);
-      window.Bus70Android.speechAudioSettings();
+      const boostButton=el('button','','secondary'),boostStatus=el('div','','voice-test-result');
+      boostButton.id='driverSpeechBoost';boostButton.type='button';
+      boostStatus.id='driverSpeechBoostStatus';boostStatus.setAttribute('role','status');
+      boostButton.setAttribute('aria-describedby',boostStatus.id);
+      boostButton.addEventListener('click',requestSpeechBoost);
+      safety.append(boostButton,boostStatus);
+      if(speechBoostEnabled===null&&!speechBoostFailed)requestSpeechBoost();
+      renderSpeechBoost(safety);
     }
     safety.append(voiceResult);box.append(safety);Bus70Cockpit.bindSwipe(box,delta=>selectDriverTrip(activeTripIndex+delta));
     const conditions=el("div",undefined,"cockpit-now"),today=el("div",undefined,"current-datetime"),dateLabel=el("small","","current-date"),clock=el("strong","","current-clock"),weatherBox=el("div",undefined,"current-weather");
@@ -3811,7 +3886,13 @@
     [["front","예정 앞차"],["rear","예정 뒷차"]].forEach(([side,label])=>{const item=el("div");item.append(el("span",label),el("strong",Bus70Cockpit.plannedGap(context.trip,side)));gaps.append(item);});box.insertBefore(gaps,points);box.append(nav);weatherBox.append(weather,weatherTime);
     const target=el("div",undefined,"cockpit-target"),count=el("small","");count.id="driverLiveCountdown";count.dataset.nextTime=context.time||"";const targetLabel=el("strong",context.action+(context.time?" · "+displayTime(context.time):""));targetLabel.id="driverLiveTarget";target.append(targetLabel,count);box.append(target);
     renderQuickRunActions(box,data,context);
-    const phaseDetails=el("details",undefined,"cockpit-record-details");phaseDetails.append(el("summary","예정·실제 운행기록"),cockpitPhaseTable(data,context.trip,context.log,true));box.append(phaseDetails);
+    const phaseDetails=el("details",undefined,"cockpit-record-details");
+    const distanceAtStart=outsideDepartureMeters(data,context.trip,context.log);
+    phaseDetails.append(el("summary",distanceAtStart===null?"예정·실제 운행기록":"예정·실제 운행기록 · 발차 위치 확인"));
+    if(distanceAtStart!==null){
+      phaseDetails.append(el("p","발차 GPS가 출발지에서 직선 약 "+distanceAtStart+"m 떨어진 곳에 기록됐습니다. 관측 시각과 실제 출발 시각은 다를 수 있습니다.","hint"));
+    }
+    phaseDetails.append(cockpitPhaseTable(data,context.trip,context.log,true));box.append(phaseDetails);
     const estimate=el("p","","");estimate.id="driverArrivalEstimate";estimate.setAttribute("role","status");box.append(estimate);
     const summary=el("button","자동기록 상태","recording-summary");summary.id="driverRecordingSummary";summary.type="button";summary.addEventListener("click",()=>{const options=document.querySelector(".schedule-options");if(options){options.open=true;document.getElementById("driverDiagnostics")?.scrollIntoView({block:"nearest"});}});box.append(summary);
     const diagnostics=el("div",undefined,"driver-diagnostics");diagnostics.id="driverDiagnostics";diagnostics.hidden=true;
@@ -3851,7 +3932,8 @@
     if(rawLat===undefined||rawLat===null||rawLat===""||rawLng===undefined||rawLng===null||rawLng==="")return null;
     const lat=Number(rawLat),lng=Number(rawLng),radius=Number(source.radiusM??trip?.[phase+"RadiusM"]??80);
     if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)return null;
-    return {...(hasNumericValue(source.approachBearing)?{approachBearing:Number(source.approachBearing)}:{}),...(hasNumericValue(source.departureBearing)?{departureBearing:Number(source.departureBearing)}:{}),lat,lng,radiusM:Number.isFinite(radius)?Math.min(500,Math.max(20,radius)):80,place:source.place||trip?.[phase+"Place"]||"",referenceId:source.referenceId||""};
+    const order=phase==="start"&&Number.isSafeInteger(source.departureOrder)&&source.departureOrder>0?{order:source.departureOrder}:{};
+    return {...order,...(hasNumericValue(source.approachBearing)?{approachBearing:Number(source.approachBearing)}:{}),...(hasNumericValue(source.departureBearing)?{departureBearing:Number(source.departureBearing)}:{}),lat,lng,radiusM:Number.isFinite(radius)?Math.min(500,Math.max(20,radius)):80,place:source.place||trip?.[phase+"Place"]||"",referenceId:source.referenceId||""};
   }
 
   function locationCoverage(data){
@@ -5228,7 +5310,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.42'
+    native:hasAndroidBridge,version:'89.43'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;

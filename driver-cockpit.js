@@ -76,6 +76,36 @@
     return {passengerCount:row.passengerCount,passengerCountAt:row.passengerCountAt===undefined?at:row.passengerCountAt,
       passengerTotals:row.passengerTotals};
   }
+  // Only consume the two feeds already present on the driver's dashboard.
+  function observations(stops,fleet,scope,now,index){
+    const eligible=p=>p&&!p.own&&p.vehicleId&&String(p.vehicleId)!==String(scope.vehicleId)&&
+      String(p.route)===String(scope.route)&&p.date===scope.date&&Number.isSafeInteger(Number(p.matchedStopOrder))&&Number(p.matchedStopOrder)>0;
+    const candidates=(Array.isArray(fleet.positions)?fleet.positions:[]).filter(p=>eligible(p)&&p.running===true).map(p=>{
+      const i=stops.findIndex(s=>Number(s.order)===Number(p.matchedStopOrder));
+      const at=Date.parse(p.recordedAt),age=(now-at)/1000;
+      if(i<0||!Number.isFinite(age)||age<0||age>180||p.accuracyM==null||p.accuracyM===''||!Number.isFinite(Number(p.accuracyM))||Number(p.accuracyM)<0||Number(p.accuracyM)>60)return null;
+      return {index:i,order:stops[i].order,stopName:stops[i].name,age:Math.floor(age),observedAt:at,...passengerFields(p,at),source:'APP_GPS',binding:[p.dispatchId,p.trip].join('|'),vehicle:String(p.vehicleId),sequence:p.sequence,stopGap:Math.abs(i-index),fresh:age<=45&&!fleet.error};
+    }).filter(Boolean);
+    // A route occurrence includes the return leg. Never wrap completed trips to the start.
+    // Same-stop observations cannot establish front/rear order; other neighbours remain visible.
+    const reference=fleet.crossCheck?.fleet?.length?fleet.crossCheck:fleet.lastCrossCheck;
+    const publicPeers=(Array.isArray(reference?.fleet)?reference.fleet:[]).filter(p=>eligible(p)&&p.running!==false&&
+      p.source==='GYEONGGI_BUS_LOCATION_V2'&&p.positionBasis==='PROVIDER_STOP_REFERENCE').map(p=>{
+      const i=stops.findIndex(s=>Number(s.order)===Number(p.matchedStopOrder)),age=(now-Number(p.fetchedAt))/1000;
+      if(i<0||!Number.isFinite(age)||age<0||age>180||![0,1,2].includes(p.stateCd))return null;
+      // Exclude layover/deadhead ambiguity at route boundaries.
+      if(i===0||i===stops.length-1)return null;
+      return {index:i,order:stops[i].order,stopName:stops[i].name,age:Math.floor(age),observedAt:Number(p.fetchedAt),...passengerFields(p,Number(p.fetchedAt)),vehicle:String(p.vehicleId),vehicleNo:p.vehicleNo||'',stopGap:Math.abs(i-index),source:'GBIS',reference:true,crowded:meter?.gradeCode?.(p.crowded)??null,fresh:age<=60&&fleet.crossCheck===reference&&!reference.error&&!fleet.error};
+    }).filter(Boolean);
+    // Fresh authenticated phone fixes take priority over the same bus's public reference.
+    const combined=[...publicPeers,...candidates];
+    const unique=[...new Map(combined.sort((a,b)=>Number(a.fresh)-Number(b.fresh)||Number(!a.reference)-Number(!b.reference)||b.age-a.age).map(p=>[p.vehicle,p])).values()];
+    for(const p of unique){
+      const reports=combined.filter(q=>q.vehicle===p.vehicle&&q.fresh);
+      p.positionDisagreement=p.fresh&&reports.some(q=>q.source===p.source?q.index!==p.index:Math.abs(p.index-q.index)>2);
+    }
+    return {unique,candidates,publicPeers,reference};
+  }
   // Each marker uses an observed stop occurrence, never timetable interpolation.
   function ringPeers(path,fleet,own,scope,now){
     const stops=path?.stops||[],result=[];
@@ -84,25 +114,7 @@
     if(own?.retained)return result;
     if(stops.length<2||!Number.isInteger(own?.matchedIndex)||own.matchedIndex<0||own.matchedIndex>=stops.length||(!own?.configured&&!own?.retained)||scope?.running!==true||fleet?.route!==String(scope.route)||fleet?.date!==scope.date)return result;
     const index=Math.max(0,Math.min(stops.length-1,Number(own.matchedIndex)||0));
-    const candidates=(fleet.positions||[]).filter(p=>p.running===true&&!p.own&&p.vehicleId&&p.vehicleId!==scope.vehicleId&&String(p.route)===String(scope.route)&&p.date===scope.date).map(p=>{
-      const i=stops.findIndex(s=>Number(s.order)===Number(p.matchedStopOrder));
-      const at=Date.parse(p.recordedAt),age=(now-at)/1000;
-      if(i<0||!Number.isFinite(age)||age<0||age>180||p.accuracyM==null||p.accuracyM===''||!Number.isFinite(Number(p.accuracyM))||Number(p.accuracyM)<0||Number(p.accuracyM)>60)return null;
-      return {index:i,order:stops[i].order,stopName:stops[i].name,age:Math.floor(age),observedAt:at,...passengerFields(p,at),source:'APP_GPS',binding:[p.dispatchId,p.trip].join('|'),vehicle:p.vehicleId,sequence:p.sequence,stopGap:Math.abs(i-index),fresh:age<=45&&!own.retained&&!fleet.error};
-    }).filter(Boolean);
-    // A route occurrence includes the return leg. Never wrap completed trips to the start.
-    // Same-stop observations cannot establish front/rear order; other neighbours remain visible.
-    const reference=fleet.crossCheck?.fleet?.length?fleet.crossCheck:fleet.lastCrossCheck;
-    const publicPeers=(reference?.fleet||[]).filter(p=>p.source==='GYEONGGI_BUS_LOCATION_V2'&&p.positionBasis==='PROVIDER_STOP_REFERENCE'&&!p.own&&p.vehicleId&&p.vehicleId!==scope.vehicleId&&String(p.route)===String(scope.route)&&p.date===scope.date).map(p=>{
-      const i=stops.findIndex(s=>Number(s.order)===Number(p.matchedStopOrder)),age=(now-Number(p.fetchedAt))/1000;
-      if(i<0||!Number.isFinite(age)||age<0||age>180||![0,1,2].includes(p.stateCd))return null;
-      // Exclude layover/deadhead ambiguity at route boundaries.
-      if(i===0||i===stops.length-1)return null;
-      return {index:i,order:stops[i].order,stopName:stops[i].name,age:Math.floor(age),observedAt:Number(p.fetchedAt),...passengerFields(p,Number(p.fetchedAt)),vehicle:p.vehicleId,vehicleNo:p.vehicleNo||'',stopGap:Math.abs(i-index),source:'GBIS',reference:true,crowded:meter?.gradeCode?.(p.crowded)??null,fresh:age<=60&&fleet.crossCheck===reference&&!reference.error&&!own.retained&&!fleet.error};
-    }).filter(Boolean);
-    // Fresh authenticated phone fixes take priority over the same bus's public reference.
-    const unique=[...new Map([...publicPeers,...candidates].sort((a,b)=>Number(a.fresh)-Number(b.fresh)||Number(!a.reference)-Number(!b.reference)||b.age-a.age).map(p=>[p.vehicle,p])).values()];
-    for(const p of unique){const publicFix=publicPeers.find(q=>q.vehicle===p.vehicle&&q.fresh);p.positionDisagreement=Boolean(!p.reference&&p.fresh&&publicFix&&Math.abs(p.index-publicFix.index)>2);}
+    const {unique,candidates,publicPeers,reference}=observations(stops,fleet,scope,now,index);
     for(const side of ['front','rear']){
       const leg=i=>stops[i].direction||(path.pivotIndex>=0?(i<=path.pivotIndex?'out':'return'):'unknown');
       const ranked=unique.filter(p=>leg(p.index)===leg(index)&&(side==='front'?p.index>index:p.index<index))
@@ -210,9 +222,94 @@
     return seconds<60?seconds+'초 전':Math.floor(seconds/60)+'분 '+seconds%60+'초 전';
   }
   function ringPeerLabel(peers){
-    return peers.map(p=>(p.side==='front'?'앞':'뒤')+p.rank+' · '+(p.referenceOnly?'참고 '+p.stopName:p.fresh===false?'이전 '+p.stopName:p.stopGap+'정류장')).join(', ');
+    return peers.filter(p=>!p.positionDisagreement).map(p=>(p.side==='front'?'앞':'뒤')+p.rank+' · '+(p.referenceOnly?'참고 '+p.stopName:p.fresh===false?'이전 '+p.stopName:p.stopGap+'정류장')).join(', ');
   }
-  function drawRing(host,total,passed,progress,held=false,motion,peers=[],plan={}){
+  // These anonymous marks are display-only. Never add them to headway,
+  // trip history, driver identity, passenger data, voice or the GPS matcher.
+  function fleetDots(path,fleet,nav,scope,now,peers,plan,routeStops){
+    const stops=path?.stops;
+    if(!scope.running||!scope.ready||scope.paused||!scope.vehicleId||!scope.dispatchId||
+       !nav?.configured||nav.retained||nav.waiting||!Number.isInteger(nav.matchedIndex)||!stops?.[nav.matchedIndex]||
+       !(now>=nav.timestamp&&now-nav.timestamp<=10000)||fleet.error||fleet.managerView||
+       (scope.role&&scope.role!=='DRIVER')||(fleet.role&&fleet.role!=='DRIVER')||
+       fleet.route!==scope.route||fleet.date!==scope.date)return [];
+    const ref=fleet.crossCheck;
+    // Never substitute a previous snapshot. A failed provider may still
+    // leave independently verified app positions in this same response.
+    const valid=ref?.available&&!ref.error&&ref.status!=='DIFFERENT'&&ref.source==='GYEONGGI_BUS_LOCATION_V2'&&
+      ref.vehicleId===scope.vehicleId&&ref.dispatchId===scope.dispatchId&&ref.date===scope.date&&
+      (ref.route==null||String(ref.route)===scope.route)&&now>=ref.fetchedAt&&now-ref.fetchedAt<=60000&&Array.isArray(ref.fleet);
+    const crossCheck=valid?{...ref,fleet:ref.fleet.filter(p=>p&&Number(p.fetchedAt)===Number(ref.fetchedAt))}:null;
+    const positions=(Array.isArray(fleet.positions)?fleet.positions:[]).filter(p=>p?.dispatchId&&p.dispatchId!==scope.dispatchId&&Number(p.trip)>0);
+    const full=Array.isArray(routeStops)&&routeStops.length?routeStops.slice().sort((a,b)=>a.order-b.order):stops;
+    if(full.some(p=>!Number.isSafeInteger(Number(p?.order))||p.order<1)||
+       new Set(full.map(p=>Number(p.order))).size!==full.length)return [];
+    const {unique}=observations(full,{positions,crossCheck},scope,now,0);
+    const assigned=new Set(peers.map(p=>String(p.vehicle))),dots=[];
+    // A one-way trip occupies only half of the ring. The unused half may
+    // locate the opposite direction only with one known physical pivot.
+    const turns=full.filter(p=>p.turnaround),pivot=turns.length===1?full.indexOf(turns[0]):-1;
+    for(const p of unique){
+      if(!p.fresh||p.positionDisagreement||assigned.has(p.vehicle)||p.index===0||p.index===full.length-1)continue;
+      const index=stops.findIndex(s=>Number(s.order)===Number(p.order));
+      let angle;
+      if(index>=0)angle=ringAngle((index+.5)/stops.length,plan);
+      else if(plan.span===180&&pivot>0&&pivot<full.length-1){
+        if(plan.oneWay&&p.index>pivot)angle=90+180*(p.index-pivot-.5)/(full.length-1-pivot);
+        if(plan.returningOnly&&p.index<pivot)angle=-90+180*(p.index+.5)/pivot;
+      }
+      if(Number.isFinite(angle))dots.push({angle,order:p.order,stopName:p.stopName});
+    }
+    return dots;
+  }
+  const fleetColor='#334155';
+  function fleetLegend(host,peers,dots){
+    const number=side=>peers.filter(p=>p.side===side&&p.fresh&&!p.positionDisagreement).length;
+    const labels=[['앞',number('front'),'#2563eb'],['내 차',0,'#7c3aed'],['뒤',number('rear'),'#c25916']];
+    if(dots.length)labels.push(['기타',dots.length,fleetColor]);
+    const key=labels.map(v=>v[1]).join(',');
+    if(host.dataset.fleetKey!==key){
+      host.dataset.fleetKey=key;host.style.gap='clamp(5px,2vw,12px)';host.style.flexWrap='wrap';
+      host.replaceChildren(...labels.map(([word,count,color])=>{
+        const item=host.ownerDocument.createElement('span');
+        item.style.setProperty('--peer-color',color);item.style.whiteSpace='nowrap';
+        item.textContent=word+(count?' '+count+'대':'');return item;
+      }));
+    }
+    const note='같은 방향 앞뒤 각 2대까지 · 큰 점은 첫 번째, 작은 점은 두 번째 · 다른 차량은 짙은 회색 · 같은 정류장은 겹쳐 표시';
+    host.title=note;
+    host.setAttribute('aria-label',[ringPeerLabel(peers)||'앞차·뒷차 위치 수신 대기',dots.length?'기타 '+dots.length+'대':'',note].filter(Boolean).join(' · '));
+  }
+  function drawFleet(doc,markers,peers,dots,total,plan){
+    const groups=new Map();
+    function add(angle,stopName,color,primary){
+      const group=groups.get(angle)||{angle,stopName,color,count:0,primary:false};
+      group.count++;group.primary=group.primary||primary;groups.set(angle,group);
+    }
+    for(const p of peers)if(p.fresh&&!p.positionDisagreement&&p.index>=0&&p.index<total)
+      add(ringAngle((p.index+.5)/total,plan),p.stopName,p.side==='front'?'#2563eb':'#c25916',p.rank===1);
+    for(const d of dots)add(d.angle,d.stopName,fleetColor,false);
+    // Keep a marker on the true stop even when several vehicles coincide.
+    // Shrink the tangential width at adjacent stops, never shift an angle.
+    const ordered=[...groups.values()].sort((a,b)=>a.angle-b.angle);
+    ordered.forEach(({angle,stopName,color,count,primary},i)=>{
+      const prev=i?ordered[i-1].angle:ordered.at(-1).angle-360;
+      const next=i+1<ordered.length?ordered[i+1].angle:ordered[0].angle+360;
+      const spacing=Math.min(angle-prev,next-angle)*Math.PI*53/180;
+      const marker=svgNode(doc,'g',{class:'route-group'+(color===fleetColor?' route-other':primary?' route-nearest':' route-second'),
+        transform:'rotate('+angle+' 60 60)','data-count':count});
+      const size=primary?2.65:1.7,width=Math.min(size,Math.max(.6,(spacing-.7)*.45));
+      const title=svgNode(doc,'title');title.textContent=stopName+' · '+count+'대';marker.append(title);
+      if(count===1)marker.append(svgNode(doc,'ellipse',{cx:115.8,cy:60,rx:size,ry:width,fill:color,stroke:'#fff','stroke-width':.6}));
+      else{
+        // A radial stack represents a shared stop without inventing an order.
+        for(let j=0;j<count;j++)marker.append(svgNode(doc,'rect',{x:113+6*j/count,y:60-width,
+          width:Math.max(.15,5.35/count),height:2*width,rx:.4,fill:color,stroke:'#fff','stroke-width':Math.min(.55,1/count)}));
+      }
+      markers.append(marker);
+    });
+  }
+  function drawRing(host,total,passed,progress,held=false,motion,peers=[],plan={},dots=[]){
     const fraction=Number.isFinite(progress)?Math.max(0,Math.min(100,progress))/100:(total?passed/total:0),doc=host.ownerDocument;
     const startAngle=Number.isFinite(plan.startAngle)?plan.startAngle:-90,span=Number.isFinite(plan.span)?plan.span:360,signature=[total,startAngle,span,plan.turnFraction].join('|');
     let svg=host.querySelector('svg');
@@ -229,16 +326,18 @@
     svg.querySelector('.route-peers')?.remove();
     const markers=svgNode(doc,'g',{class:'route-peers'});
     const ticks=svg.querySelectorAll('.route-tick');
-    peers.filter(p=>Number.isInteger(p.index)&&ticks[p.index]).forEach(p=>{
-      const coincident=peers.filter(q=>q.index===p.index),slot=coincident.indexOf(p),count=coincident.length;
+    const visible=peers.filter(p=>!p.positionDisagreement&&Number.isInteger(p.index)&&ticks[p.index]);
+    visible.forEach(p=>{
+      const coincident=visible.filter(q=>q.index===p.index),slot=coincident.indexOf(p),count=coincident.length;
       const marker=ticks[p.index].cloneNode();marker.setAttribute('class','route-peer '+p.side+(p.fresh===false?' stale':''));marker.setAttribute('stroke',p.side==='front'?'#2563eb':'#c25916');
-      if(p.fresh===false){marker.setAttribute('stroke-dasharray',p.referenceOnly?'2 1':'1 1');}
+      if(p.fresh===false){marker.setAttribute('stroke-dasharray',p.referenceOnly?'2 1':'1 1');marker.setAttribute('opacity','.58');}
       // Two vehicles at one stop occupy two radial stripes of that same tick.
       if(count>1){const scale=(49-3.5+7*(slot+.5)/count)/49;marker.setAttribute('transform',`translate(60 60) scale(${scale}) translate(-60 -60)`);marker.setAttribute('stroke-width',String(6/count/scale));}
       const title=svgNode(doc,'title');title.textContent=(p.referenceOnly?'경기정보 참고 · ':p.fresh===false?'마지막 확인 '+p.age+'초 전 · ':'')+(p.vehicleNo||'')+' · '+(p.side==='front'?'앞차':'뒷차')+' '+p.rank+' · '+(p.fresh===false?'':p.stopGap+'정류장 · ')+p.stopName+(p.reference?' · 경기버스정보 조회 기준, 관측시각 미제공':' · 앱 GPS');marker.append(title);markers.append(marker);
     });
     const ownIndex=Math.min(ticks.length-1,Math.floor(Number(passed)||0)-1);
     if(ownIndex>=0){const ownTick=ticks[ownIndex].cloneNode();ownTick.setAttribute('class','route-own');ownTick.setAttribute('stroke',held==='provider'?'#193582':held?'#814000':'#7c3aed');markers.append(ownTick);}
+    drawFleet(doc,markers,peers,dots,ticks.length,plan);
     svg.append(markers);svg.append(arrow);
 
   }
@@ -378,5 +477,5 @@
     }
     return {label:comparison.label.replace(/ 지연$/, ' 늦음'),state:comparison.state,title:comparison.label};
   }
-  return {reception,ageLabel,controlLabel,peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
+  return {reception,ageLabel,controlLabel,peerPreview,shortVehicle,shortPoint,turnPoint,ringPlan,ringAngle,travelDirection,weatherView,renderWeather,peerStatus,retainedReference,phraseParts,phraseText,plannedGap,nativePosition,telemetry,phases,ringSegments,movement,bindSwipe,ringPeers,ringPeerLabel,fleetLegend,fleetDots,drawRing,drawRoute,weatherLabel,weatherObservation,manualActions,phaseDifference};
 });
