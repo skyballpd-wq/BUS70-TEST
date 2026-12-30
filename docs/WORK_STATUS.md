@@ -1,3 +1,10 @@
+## 2026-12-30 · Linked closeout and driver photo entry · web 89.39
+
+- The field clock combines duty end and checkout in one action. A matching completed last trip can close the duty journal and vice versa. Check the result if the shift, vehicle, arrival or prerequisites do not match. No planned time is copied into the log.
+- Open the duty view online first. Pending entries are encrypted on supported devices. Reopen the same account, route, date and shift within seven days to retry. Corrections and decisions require a connection. The gap indicator is advisory.
+- Driver photo entry reads printed timetable cells and board labels on the device. Check the red sequence strip, both counts, shift, identities and midnight times. Only a reviewed draft may be shared. Handwritten notes require human review.
+- Retest representative camera angles, low signal, reinstated sessions and physical phones on site. No employment data, actual photos or server implementation belong in this repository.
+
 ## 2026-12-30 · Shift records · web 89.38
 
 - The field panel separates the selected service date from KST attendance, duty, driving, rest and optional commute timestamps. Totals are provisional. Personal commuting details stay out of the office view.

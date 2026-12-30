@@ -116,3 +116,16 @@
 .bf-clock summary .bc-state strong{font-size:15px}
 .bf-clock summary .bc-state time{margin:0}
 @media(max-width:460px){.bf-wrap .bf-tabs:has([data-tab=clock]) button{white-space:normal;overflow-wrap:anywhere;padding:6px 2px;line-height:1.25;min-height:50px}.bf-clock .bc-card{padding:11px}.bf-clock .bc-end label{flex-basis:154px}}
+
+/* Allow status and correction text to wrap on narrow handsets. */
+.bf-clock :is(.bc-notice,.bc-sync,.bc-revise){padding:11px 12px;margin:9px 0;border-radius:10px;overflow-wrap:anywhere;line-height:1.52;min-width:0}
+.bf-clock .bc-notice{border-left:4px solid #b3630d;background:#fff4da;color:#704008;font-size:14px}
+.bf-clock .bc-sync{border:1px solid #98badc;background:#edf6ff;color:#113d60}
+.bf-clock .bc-revise{background:#f2f6fa;border:1px solid #d7e3eb}
+.bf-clock .bc-revise .bc-revise{background:white}
+.bf-clock .bc-revise label{display:block;margin-bottom:12px}
+.bf-clock .bc-revise :is(input,select){box-sizing:border-box;min-width:0;width:100%;max-width:100%;display:block;padding:8px 6px;margin-top:5px;min-height:44px;font-size:16px}
+.bf-clock .bc-revise [value=reject]{background:#82391a;color:white}
+.bf-clock .bc-revise :is(b,p,time){overflow-wrap:anywhere}
+.bf-clock .bc-sync button{margin:5px 6px 3px 0}
+.bf-clock [role=status]{overflow-wrap:anywhere}

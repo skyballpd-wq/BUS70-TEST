@@ -163,6 +163,11 @@
 .bf-plan .bp-photo-view{max-height:30vh;overflow:auto;background:#edf4f5}
 .bf-plan .bp-photo img{display:block;height:auto;max-width:none}
 .bf-plan .bp-photo button{min-width:44px}
+.bf-plan .bp-scan-pair{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.bf-plan .bp-scan-pair input{margin-top:4px}
+.bf-plan .bp-confirm{display:flex;align-items:center;gap:9px;color:#79390b;font-weight:bold}
+.bf-plan .bp-confirm input{width:24px;min-height:24px;flex-shrink:0}
+.bf-plan .bp-weak{grid-column:1/-1;font-size:14px;color:#873a0c;background:#fff4dc;padding:3px 7px;border-radius:6px}
 @media(max-width:370px){.bf-plan .bp-card{padding:7px}.bf-plan select{padding:5px 2px}.bf-plan button{padding:8px}.bf-plan .bp-trip{grid-template-columns:35px repeat(3,minmax(0,1fr))}}
 `;
 
@@ -265,9 +270,11 @@
           ${values.map(([id,name])=>`<option value="${html(id)}" ${current===id?'selected':''}>${html(name)}</option>`).join('')}</select></label>`;
       }
       return `<div class="bp-card" data-bp-row="${i}">
+        ${r.boardQuestion||r.timeQuestion?warn([r.boardQuestion,r.timeQuestion].filter(Boolean).join(' · ')):''}
         <div class="bp-board">${input(pos+'seq','순번',r.seq,2)}
           ${select('vehicle','차량',vehicles.map(v=>[v,v]))}${select('driverId','기사',roster)}</div>
         ${r.trips.map((t,j)=>`<div class="bp-trip">
+          ${t.flags?.length?'<div class="bp-weak">'+html(t.no+'탕 사진 확인 · '+t.flags.join(' · '))+'</div>':''}
           ${input(pos+'t'+j+'no','탕',t.no,2)}
           ${Object.keys(phases).map(k=>input(pos+'t'+j+k,phases[k],t[k],5)).join('')}
           ${button('removeTrip-'+i+'-'+j,'탕 삭제','bp-delete','aria-label="'+html(r.seq)+'순 '+html(t.no)+'탕 삭제"')}
@@ -322,7 +329,72 @@
         if (active()) { draw(); ctx.notify('사진을 열 수 없습니다. JPG 또는 PNG를 선택해 주세요.'); }
       };
       img.style.width=d.zoom+'%';
+      if(d.photoAngle){
+        img.style.transform='rotate('+90*d.photoAngle+'deg)';
+        const loaded=img.onload;
+        img.onload=()=>{
+          if(d.photoAngle%2){
+            const margin=(img.clientWidth-img.clientHeight)/2;
+            img.style.margin=Math.max(0,margin)+'px '+Math.max(0,-margin)+'px';
+          }
+          loaded();
+        };
+      }
       img.src=url;
+    }
+    function scanner(d){
+      if(!isDriver||!window.BusFieldScan||!window.BusTimePhoto?.printedCells)return '';
+      const layout=own.length?own:other;
+      const max=(list,key)=>Math.max(0,...list.map(r=>+r[key]))||'';
+      const s=d.scanner||(d.scanner={first:'',columns:'',rows:max(layout,'seq'),groups:max(layout.flatMap(r=>r.trips),'no')});
+      const options=(field,label,limit)=>`<label>${label}<input type="number" inputmode="numeric" min="1" max="${limit}" data-bp-layout="${field}" value="${html(s[field])}"></label>`;
+      function pick(kind,label,left,right){
+        const photo=s[kind+'Photo'];
+        return `<label>${label}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" data-bp-file="${kind}"></label>
+          ${photo?'<div class="bp-flex"><span class="bp-mark">선택됨 · '+(s[kind+'Angle']||0)*90+'°</span>'+
+            button('see-'+kind,'사진 보기')+button('rotate-'+kind,'90° 회전')+button('drop-'+kind,'빼기')+'</div>':''}
+          <div class="bp-scan-pair">${left}${right}</div>`;
+      }
+      return `<details class="bp-card" data-bp-scanner ${s.open?'open':''}><summary>사진 자동 입력</summary>
+        ${muted([route+'번',date,shift+'조'].join(' · ')+' 사진을 한 장씩 선택하세요. 이 기기에서만 판독하며 사진은 전송하지 않습니다.')}
+        ${pick('board','상황판 사진',options('first','맨 왼쪽 순번',99),options('columns','빨간 띠 전체 칸 수',99))}
+        ${muted('한 노선의 빨간 순번 띠 전체와 차량, 세로 이름표가 보여야 합니다. 빈 칸도 포함하세요. A조는 위, B조는 아래 이름표를 읽습니다.')}
+        ${pick('time','인쇄 시간표 사진',options('rows','시간표 마지막 순번',60),options('groups','최대 탕 번호',12))}
+        ${muted('제목과 표 전체를 수평으로 찍어 주세요. 시간표에서는 시각만 읽습니다. 수기 정정과 편도·익일 시각은 직접 대조하세요.')}
+        ${button('scan','사진 읽고 초안 채우기','bp-primary')}${muted('한 종류만 선택해도 됩니다. 사진에 없는 기존 순번과 탕은 유지됩니다.')}
+      </details>`+(d.scanned?warn(d.scanned):'');
+    }
+    function showScanPhoto(d,kind){
+      const source=d.scanner[kind+'Photo'];
+      if(!source)return;
+      Object.assign(d,{photo:source,photoAngle:d.scanner[kind+'Angle']||0,zoom:100,photoTop:0,photoLeft:0});
+    }
+    async function runScanner(d) {
+      const s=d?.scanner;
+      if(!isDriver||!s||!window.BusFieldScan||!state.editing||state.review)return;
+      if(d.bulk.trim())invalid('붙여넣기 입력칸부터 확인하세요.','bulk');
+      if(!s.boardPhoto&&!s.timePhoto)invalid('상황판 또는 시간표 사진을 선택하세요.');
+      if((d.dirty||d.rows.some(r=>r.vehicle||r.driverId||r.trips.length))&&
+        !window.confirm('사진에서 읽은 순번의 차량·기사 또는 탕별 시각을 현재 초안에 반영할까요? 공유 전까지 저장되지 않습니다.'))return;
+      state.scanning=true;
+      draw();
+      const current=()=>active()&&state.draft===d&&state.editing&&!isStale()&&(!ctx.active||ctx.active());
+      try{
+        await new Promise(done=>window.setTimeout(done,20));
+        if(!current())return;
+        const result=await window.BusFieldScan.scan(s,d.rows,{drivers,vehicles,shift},current);
+        if(!current()||!result)return;
+        d.rows=result.rows;d.dirty=true;s.open=false;s.pending=false;
+        d.scanned=result.note+' 초안 '+count(d.rows)+' · 사진과 대조 후 빈칸·오독을 수정하고 저장 전 확인을 누르세요.';
+        showScanPhoto(d,result.show);
+      }catch(error){
+        if(current())state.error=error.message||'사진을 다시 확인하세요.';
+      }finally{
+        state.scanning=false;
+        if(state.draft===d&&!current())state.error='화면이나 공유표가 변경되어 판독을 중단했습니다. 최신 내용을 확인하세요.';
+        state.redraw();
+        if(active())shell.scrollIntoView({block:'start'});
+      }
     }
     function editBoard() {
       const d = state.draft;
@@ -333,6 +405,7 @@
       out += '<div class="bp-flex">';
       if (other.length) out += button('copy',opposite+' 복사','bp-grow');
       out += button('reset','초안 버리기','bp-delete')+'</div>';
+      out += scanner(d);
       out += `<details class="bp-card" data-bp-bulk ${d.open?'open':''}><summary>여러 줄 붙여넣기</summary>
         ${muted('한 줄에 순번, 차량, 기사명 순으로 입력하세요. 시간표가 있으면 탕, 출발, 회차, 도착을 이어 쓰세요. 같은 순번의 여러 탕은 줄을 나눕니다.')}
         ${muted('엑셀에서 복사하거나 쉼표로 구분하세요. 적용하면 현재 초안 전체가 바뀝니다.')}
@@ -361,12 +434,14 @@
       if (ownChanges.length) out += diffBox(ownChanges,'저장 시 바뀌는 '+title,'현재','초안');
       out += muted(title+' 전체를 저장합니다. '+opposite+'는 그대로 유지됩니다.');
       out += cards(rows);
+      if (state.draft.scanned&&!stale) out += `<label class="bp-confirm"><input type="checkbox" data-bp-checked ${state.review.agreed?'checked':''}>
+        사진 원본과 노선·날짜·근무조·순번·차량·기사 및 탕별 시각을 대조했습니다.</label>`;
       if (stale) {
         out += '<div class="bp-flex">'+button('restart','최신 표로 다시 작성')+
           button('rebase','차이 확인 후 초안 유지','bp-primary bp-grow')+'</div>';
       } else {
         out += '<div class="bp-flex bp-actions">'+button('back','수정')+
-          button('save',isDriver?'노선 기사들과 공유':'관리자표 저장','bp-primary bp-grow')+'</div>';
+          button('save',isDriver?'노선 기사들과 공유':'관리자표 저장','bp-primary bp-grow',state.draft.scanned&&!state.review.agreed?'disabled':'')+'</div>';
       }
       return out;
     }
@@ -375,10 +450,12 @@
       if (!active()) return;
       if (state.disposePhoto) { state.disposePhoto(); state.disposePhoto=null; }
       if (state.review && state.review.revision !== revision) state.review = null;
-      const content = state.busy ? '<div role="status" class="bp-card">저장 중입니다…</div>' :
+      const content = state.scanning ? '<div role="status" class="bp-card">기기에서 사진을 읽고 있습니다. 이 화면을 유지하세요.</div>' : state.busy ? '<div role="status" class="bp-card">저장 중입니다…</div>' :
         editable && state.editing ? state.review ? reviewBoard() : editBoard() : readBoard();
       shell.innerHTML = '<div class="bp-feedback"></div>'+content;
       showPhoto();
+      const scan = state.draft?.scanner && $('[data-bp-scanner]');
+      if (scan) scan.ontoggle = () => { if (state.draft?.scanner && shell.contains(scan)) state.draft.scanner.open=scan.open; };
       const bulk = $('[data-bp-bulk]');
       if (bulk) bulk.ontoggle = () => { if (state.draft && shell.contains(bulk)) state.draft.open=bulk.open; };
       if (state.error) feedback(state.error);
@@ -411,6 +488,13 @@
     }
     function change(field) {
       if (!active() || state.busy) return;
+      const layout=field.dataset.bpLayout;
+      if(layout&&['first','columns','rows','groups'].includes(layout)&&state.draft?.scanner){
+        const scan=state.draft.scanner;
+        if(scan[layout]!==field.value&&(scan.boardPhoto||scan.timePhoto))scan.pending=true;
+        scan[layout]=field.value;
+        return;
+      }
       const key = field.dataset.bpFocus;
       if (key==='search') {
         state.query=field.value;
@@ -431,6 +515,23 @@
     shell.oninput = event => change(event.target);
     shell.onchange = event => {
       const field=event.target;
+      if(field.dataset.bpChecked!==undefined && state.review && state.draft?.scanned){
+        state.review.agreed=field.checked;
+        const save=$('[data-bp="save"]');
+        if(save)save.disabled=!field.checked;
+        return;
+      }
+      if(field.dataset.bpFile && isDriver && state.draft?.scanner && state.editing && active() && !state.busy && !state.scanning){
+        const file=field.files[0],kind=field.dataset.bpFile;
+        if(!file||!['time','board'].includes(kind))return;
+        if(!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)||file.size>20*1024*1024){
+          field.value='';ctx.notify('20MB 이하 JPG, PNG 또는 WebP 사진을 선택하세요.');return;
+        }
+        const s=state.draft.scanner;
+        if(state.draft.photo===s[kind+'Photo'])state.draft.photo=null;
+        s[kind+'Photo']=file;s[kind+'Angle']=0;s.open=true;s.pending=true;
+        draw();return;
+      }
       if (field.dataset.bpPhoto!==undefined && state.draft && state.editing && active() && editable && !state.busy) {
         const file=field.files[0];
         if (!file) return;
@@ -439,7 +540,7 @@
           field.value='';
           return;
         }
-        Object.assign(state.draft,{photo:file,zoom:100,photoTop:0,photoLeft:0});
+        Object.assign(state.draft,{photo:file,photoAngle:0,zoom:100,photoTop:0,photoLeft:0});
         draw();
         $('.bp-photo').scrollIntoView({block:'start'});
         return;
@@ -460,6 +561,7 @@
     async function submit() {
       const review = state.review;
       if (!review || isStale() || review.version !== plan.version || review.revision !== revision) return;
+      if(state.draft.scanned&&!review.agreed)invalid('사진과 초안 대조를 확인하세요.');
       const rows = checked(state.draft.rows,vehicles,drivers);
       if (JSON.stringify(rows)!==JSON.stringify(review.rows)) {
         state.review=null;
@@ -503,7 +605,23 @@
             if (!d) start(own);
             state.editing=true;
             break;
-          case 'close': state.editing=false; state.review=null; d.photo=null; break;
+          case 'close': state.editing=false; state.review=null; d.photo=null; d.scanner=null; break;
+          case 'scan': await runScanner(d); return;
+          case 'see':
+          case 'rotate':
+          case 'drop': {
+            if(!isDriver||!d?.scanner||!['board','time'].includes(index))return;
+            const s=d.scanner;
+            if(action==='drop'){
+              if(d.photo===s[index+'Photo'])d.photo=null;
+              s[index+'Photo']=null;
+              if(!s.timePhoto&&!s.boardPhoto)s.pending=false;
+              break;
+            }
+            if(action==='rotate'){s[index+'Angle']=((s[index+'Angle']||0)+1)%4;s.pending=true;}
+            showScanPhoto(d,index);
+            draw();$('.bp-photo')?.scrollIntoView({block:'start'});return;
+          }
           case 'removePhoto': d.photo=null; break;
           case 'larger':
           case 'smaller':
@@ -522,12 +640,12 @@
           case 'copy':
             if (!other.length || !window.confirm(opposite+' 전체를 복사해 현재 초안을 바꿀까요?')) return;
             // Keep the original base version until any concurrent edits have been reviewed.
-            d.rows=copy(other); d.dirty=true; d.bulk=''; d.open=false;
+            d.rows=copy(other); d.scanned=''; d.dirty=true; d.bulk=''; d.open=false;
             break;
           case 'paste': {
             const parsed=parseBulk(d.bulk,drivers,vehicles);
             if ((own.length || d.dirty) && !window.confirm('기존 초안 전체를 붙여넣은 내용으로 바꿀까요?')) return;
-            d.rows=parsed; d.dirty=true; d.bulk=''; d.open=false;
+            d.rows=parsed; d.scanned=''; d.dirty=true; d.bulk=''; d.open=false;
             break;
           }
           case 'clearBulk': d.bulk=''; d.open=true; focusId='bulk'; break;
@@ -552,6 +670,7 @@
             row.trips.splice(+trip,1); d.dirty=true;
             break;
           case 'review': {
+            if(d.scanner?.pending)invalid('사진 읽고 초안 채우기를 누르거나 선택한 사진을 빼 주세요.');
             if (d.bulk.trim()) invalid('붙여넣은 내용을 초안에 적용하거나 입력칸을 비워 주세요.','bulk');
             const rows=checked(d.rows,vehicles,drivers);
             if (!isDriver && plan.ledger && compare(rows,plan.manager).length)

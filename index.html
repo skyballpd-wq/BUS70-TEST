@@ -923,7 +923,7 @@
 <link rel="stylesheet" href="./accident-report.css?v=77">
 <link rel="stylesheet" href="./driver-viewport.css?v=8935">
 <link rel="stylesheet" href="./passenger-meter.css?v=8935">
-<link rel="stylesheet" href="./field-hub.css?v=8938">
+<link rel="stylesheet" href="./field-hub.css?v=8939">
 <link rel="stylesheet" href="./driver-times.css?v=8930">
 <link rel="stylesheet" href="./tap-feedback.css?v=8931">
 <link rel="stylesheet" href="./manager-live.css?v=8928">
@@ -1446,7 +1446,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.38
+    소신여객 통합 운행관리 TEST · v89.39
   </footer>
 
 </div>
@@ -1455,7 +1455,7 @@
   <script src="./manager-ocr.js?v=11"></script>
   <script src="./manager-print.js?v=8923"></script>
   <script src="./manager-dispatch-share.js?v=8927"></script>
-  <script src="./manager-time-photo.js?v=8924"></script>
+  <script src="./manager-time-photo.js?v=8939"></script>
   <script src="./manager-photo-panel.js?v=8924"></script>
 <script src="./login-korean.js"></script>
 <script src="./driver-install.js?v=8931"></script>
@@ -1464,12 +1464,14 @@
 <script src="./manager-replacement.js?v=8821"></script>
 <script src="./operations-notices.js?v=898"></script>
 <script src="./maintenance-board.js?v=895"></script>
-<script src="./field-inspection.js?v=8938"></script>
-<script src="./field-plan.js?v=8938"></script>
-<script src="./field-office.js?v=8938"></script>
-<script src="./field-staff.js?v=8938"></script>
-<script src="./field-clock.js?v=8938"></script>
-<script src="./field-hub.js?v=8938"></script>
+<script src="./field-inspection.js?v=8939"></script>
+<script src="./field-scan.js?v=8939"></script>
+<script src="./field-plan.js?v=8939"></script>
+<script src="./field-office.js?v=8939"></script>
+<script src="./field-staff.js?v=8939"></script>
+<script src="./field-clock-queue.js?v=8939"></script>
+<script src="./field-clock.js?v=8939"></script>
+<script src="./field-hub.js?v=8939"></script>
 <script src="./driver-automation.js?v=8919"></script>
 <script src="./driver-recording.js?v=8913"></script>
 <script src="./passenger-meter.js?v=8935"></script>
@@ -1695,7 +1697,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.38";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.39";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -3868,7 +3870,7 @@
     if(!lastSchedule)return;const logs=Array.isArray(lastSchedule.runLogs)?lastSchedule.runLogs:(lastSchedule.runLogs=[]),date=document.getElementById("workDate").value,sequence=scheduleSequence(lastSchedule);let log=logs.find(v=>v.date===date&&Number(v.sequence)===sequence&&Number(v.trip)===Number(trip.trip));
     if(!log){log={date,sequence,trip:Number(trip.trip),plannedStart:trip.startTime||"",plannedTurn:trip.turnTime||"",plannedEnd:trip.endTime||""};logs.push(log);}
     const field={DEPART:"actualStart",TURN:"actualTurn",ARRIVE:"actualEnd",SERVICE_END:"actualEnd",TURN_DEPART:"turnDepartedAt",CONTROL:"actualControl",DEADHEAD_RETURN:"deadheadReturnedAt",CLEANING_DONE:"cleanedAt",CHARGER_CONNECTED:"chargerConnectedAt",SHIFT_END:"shiftEndedAt"}[event],modeField={DEPART:"startRecordMode",TURN:"turnRecordMode",ARRIVE:"endRecordMode",TURN_DEPART:"turnDepartureMode",CONTROL:"controlRecordMode",DEADHEAD_RETURN:"returnRecordMode"}[event];if(field&&!log[field])log[field]=result.recordedAt||new Date().toISOString();if(modeField)log[modeField]=result.recordMode||((extra&&extra.source)==="GPS_AUTO"?"GPS 자동":"수동");log.status=result.status||log.status;
-    if(event==="SHIFT_END"&&result.note)log.note=result.note;
+    if(event==="SHIFT_END"){if(result.note)log.note=result.note;log.clockMessage=result.message||"";}
     if(event==="ARRIVE"||event==="SERVICE_END"||event==="DEADHEAD_RETURN"){followCurrentTrip=true;activeTripIndex=firstActiveTripIndex(lastSchedule);}
   }
 
@@ -4100,7 +4102,11 @@
           box.append(el("p","운행일지 퇴근 처리 완료 · "+log.shiftEndedAt));
           const reason=String(log.note||"").match(/\[퇴근 · (충전잭 연결|충전 불필요|정비 입고)\]/);
           if(reason)box.append(el("p",reason[1]));
+          if(log.clockMessage)box.append(el("p",log.clockMessage));
+          const view=el("button","근무 기록 확인");view.type="button";
+          view.onclick=()=>busField?.open("clock");box.append(view);
         }else{
+          if(log.actualEnd)box.append(el("p","퇴근 미기록 · 차량 인계 또는 마무리 후 퇴근을 확인하세요."));
           const dest=trip.deadheadDestination||finish?.deadheadDestination;
           const needsReturn=dest&&dest!==(trip.serviceEndPlace||trip.endPlace);
           const flow=el("div",undefined,"end-shift-actions");
@@ -4108,7 +4114,7 @@
             const b=el("button",title); b.type="button";
             b.addEventListener("click",async()=>{
               if(lastSchedule!==data||document.getElementById("workDate").value!==workDay)return;
-              if(event==="SHIFT_END"&&!confirm(workDay+" · "+title+" 처리할까요? 실제로 마친 경우만 확인하세요."))return;
+              if(event==="SHIFT_END"&&!confirm(workDay+" · "+title+" 처리할까요? 이 배차의 진행 중인 근무도 함께 마감합니다. 휴식 복귀와 마무리 업무를 확인하세요."))return;
               await saveRunEvent(trip,event,b,extra);
             });flow.append(b);
           };
@@ -4130,7 +4136,7 @@
           }
           box.append(flow);
         }
-        box.append(el("p","운행일지와 근무 기록은 별도입니다. 현장 업무에서 진행 중인 근무도 확인하세요."));
+        box.append(el("p","퇴근은 한 번만 누르세요. 같은 배차의 진행 중인 근무를 함께 마감합니다. 연계 결과는 현장 업무 → 근무 기록에서 확인하세요."));
         selectedTools.append(box);
       }
       list.append(card);
@@ -5049,7 +5055,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.38'
+    native:hasAndroidBridge,version:'89.39'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
@@ -5226,6 +5232,10 @@
     request:async args=>{
       const token=officeToken||authToken;
       const data=await apiPost({...args,action:"session",operation:"field36",token},30000);
+      if(token===authToken && !currentRole && data?.ok && args.tab==="clock" && args.op==="record" &&
+         ["END","OUT"].includes(args.payload?.event) && args.date===document.getElementById("workDate").value && lastSchedule){
+        loadMySchedule(true).catch(()=>{});
+      }
       if(token && officeToken===token && data?.error==="AUTH_REQUIRED"){
         officeToken="";clearTimeout(officeExpiry);showLoginScreen("직원 인증이 종료되었습니다. 다시 로그인하세요.");
       }
