@@ -1908,6 +1908,8 @@
 
   const apiReadFlights=new Map(),apiTimings=[];
   async function apiPost(body, timeoutMs = API_TIMEOUT_MS) {
+    if(globalThis.BusFieldSources&&['loginSecure','session','myScheduleSecure'].includes(body.action)&&!body.operation)
+      body={...body,personalGuide:true};
     const operation=body.operation||body.action;
     // Fleet reads already coalesce in loadDriverLiveLocations. Their POST body
     // is identical across same-day replacements, so never share it by body.
@@ -3501,6 +3503,8 @@
 
     const maintenance=document.getElementById("driverLiveMaintenance");
     if(maintenance&&lastSchedule){const incidents=matchingOpenIncidents(lastSchedule);maintenance.className="driver-live-maintenance"+(incidents.length?" alert":" ok");maintenance.textContent=incidents.length?("미해결 정비·사고 "+incidents.length+"건 · "+(incidents[0].type||"요청")+" "+(incidents[0].maintenanceStatus||incidents[0].status||"접수")):"";}
+    const provider=document.getElementById("ownBusReference");
+    if(provider&&lastSchedule?.officialBus)provider.textContent=globalThis.BusFieldSources.station(lastSchedule.officialBus,Date.now());
     const refreshed=document.getElementById("scheduleFreshness");if(refreshed&&scheduleRefreshedAt)refreshed.textContent=scheduleRefreshError||("일정 갱신 "+new Date(scheduleRefreshedAt).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour12:false,hour:"2-digit",minute:"2-digit"})+" · 자동 확인 중");
     const crossCheck=document.getElementById("driverCrossCheckStatus");if(crossCheck)crossCheck.textContent=displayLive?Bus70Recording.crossCheckLabel(liveFleet.crossCheck,Date.now()):"";
     const liveButton=document.getElementById("driverLiveLocationToggle");if(liveButton){liveButton.hidden=!displayLive||!(locationPermissionState==="denied"||nativeLocationEnabled===false);liveButton.textContent=locationPermissionState==="denied"?"위치 권한 설정":"휴대폰 위치 켜기";}
@@ -4093,6 +4097,10 @@
       root.append(el("div", "배차 응답을 확인할 수 없습니다. 관리자에게 문의하세요.", "notice error"));
       return;
     }
+    if(data.officialBus&&globalThis.BusFieldSources&&serviceDate===todayLocal()){
+      const info=el("div",globalThis.BusFieldSources.station(data.officialBus,Date.now()),"notice");
+      info.id="ownBusReference";root.append(info);
+    }
     const d = data.dispatch;
     if(leave?.dispatchConflict)root.append(el("div","확정 배차와 "+driverLeaveLabel(personal)+" 기록이 겹칩니다. 소장 확인이 필요합니다. · "+driverLeavePeriod(personal),"notice warning"));
     if(leave)appendDriverLeaveMonth(root,leave);
@@ -4287,9 +4295,9 @@
       // 날짜를 바꾼 뒤 이전 응답이 도착한 경우 오래된 결과를 표시하지 않습니다.
       if (!isCurrentRequest()) return;
       data=scheduleForRequestedDate(data,date);
-      const previousSignature=silent&&lastSchedule?JSON.stringify([lastSchedule.ok,lastSchedule.type,lastSchedule.date,lastSchedule.error,lastSchedule.message,lastSchedule.dispatch,lastSchedule.trips,lastSchedule.runLogs,lastSchedule.timeAdjustments,lastSchedule.leaveContext,lastSchedule.personalShared,lastSchedule.sharedVersion,lastSchedule.verificationStatus,lastSchedule.personalBus]):"";
+      const previousSignature=silent&&lastSchedule?JSON.stringify([lastSchedule.ok,lastSchedule.type,lastSchedule.date,lastSchedule.error,lastSchedule.message,lastSchedule.dispatch,lastSchedule.trips,lastSchedule.runLogs,lastSchedule.timeAdjustments,lastSchedule.leaveContext,lastSchedule.personalShared,lastSchedule.sharedVersion,lastSchedule.verificationStatus,lastSchedule.personalBus,Boolean(lastSchedule.officialBus)]):"";
       prepareDriverLocationPoints(data);
-      const nextSignature=JSON.stringify([data.ok,data.type,data.date,data.error,data.message,data.dispatch,data.trips,data.runLogs,data.timeAdjustments,data.leaveContext,data.personalShared,data.sharedVersion,data.verificationStatus,data.personalBus]);
+      const nextSignature=JSON.stringify([data.ok,data.type,data.date,data.error,data.message,data.dispatch,data.trips,data.runLogs,data.timeAdjustments,data.leaveContext,data.personalShared,data.sharedVersion,data.verificationStatus,data.personalBus,Boolean(data.officialBus)]);
       const priorBinding=driverAssignmentBinding(lastSchedule),nextBinding=driverAssignmentBinding(data);
       if(!hasNativeLocationBridge()&&locationTrackingActive&&priorBinding.ready&&document.getElementById("workDate").value===todayLocal()&&(priorBinding.dispatchId!==nextBinding.dispatchId||priorBinding.vehicleId!==nextBinding.vehicleId))stopDriverLocationTracking(true);
       if(silent&&!followCurrentTrip&&lastSchedule?.trips?.[activeTripIndex]){const selectedNumber=Number(lastSchedule.trips[activeTripIndex].trip),selected=(data.trips||[]).findIndex(trip=>Number(trip.trip)===selectedNumber);if(selected>=0){activeTripIndex=selected;data._viewInitialized=true;}}
