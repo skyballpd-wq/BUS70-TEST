@@ -10,6 +10,25 @@ const site = 'https://synthetic.test';
 const names = {driver:'시험기사',center:'시험정비',manager:'시험관리'};
 const events = [], errors = [];
 let parked=null, feedback=null, support=null;
+// One duty crossing midnight. These are scripted service replies, not payroll calculations.
+const clockLog=[];
+const clockSteps=[
+  ['TO_WORK','23:20'],['IN','23:40'],['START','23:45'],['DRIVE','23:55'],['STOP','00:40'],
+  ['REST','00:40'],['RESUME','00:50'],['END','00:54'],['OUT','00:55'],['HOME','01:15']
+];
+let clockDate, nextDate;
+function clockReply(data){
+  const driver=data.role==='driver', last=clockLog.at(-1)?.event;
+  const allowed={TO_WORK:['IN'],IN:['START'],START:['DRIVE','REST','END'],DRIVE:['STOP'],
+    STOP:['DRIVE','REST','END'],REST:['RESUME'],RESUME:['DRIVE','REST','END'],END:['OUT'],OUT:['HOME'],HOME:[]};
+  const summary=last==='HOME'?{drive:2700,work:3540,rest:600,night:3540,presence:4500}:{};
+  if(driver&&last==='HOME')Object.assign(summary,{commuteIn:1200,commuteOut:1200});
+  const clock={summary,version:clockLog.length,allowed:driver?(allowed[last]||['TO_WORK','IN']):[],
+    events:clockLog.filter(row=>driver||!['TO_WORK','HOME'].includes(row.event)),
+    runs:clockLog.length>=5?[{seq:1,trip:1,start:clockLog[3].at,end:clockLog[4].at}]:[]};
+  if(driver)data.clock=clock;
+  else data.team=[{name:names.driver,clock}];
+}
 const sample=[{seq:1,vehicle:'9001',driverId:'driver',trips:[{no:1,start:'23:55',turn:'00:10',end:'00:40'}]}];
 const checks=['X',...Array(9).fill('O')];
 const expected=[
@@ -28,11 +47,21 @@ function request(body) {
   assert.ok(Object.hasOwn(names,role));
   assert.equal(body.action,'session');
   assert.equal(body.operation,'field36');
-  assert.ok(['inspect','plan','board','office'].includes(body.tab));
+  assert.ok(['inspect','plan','board','office','clock'].includes(body.tab));
   assert.ok(!body.route || body.route==='70-2');
   if (body.op!=='read') {
     assert.match(body.requestId,/^req-[0-9a-f]{32}$/);
-    if(body.tab==='office'&&body.op==='park'){
+    if(body.tab==='clock'){
+      assert.equal(role,'driver');
+      assert.equal(body.op,'record');
+      assert.equal(body.date,clockDate);
+      assert.equal(body.shift,'B');
+      const version=clockLog.length;
+      const [event,hm]=clockSteps[version];
+      const reason=event==='END'?'MAINTENANCE':'';
+      assert.deepEqual(body.payload,{event,reason,version});
+      clockLog.push({event,reason,at:(version<4?clockDate:nextDate)+' '+hm+':00'});
+    }else if(body.tab==='office'&&body.op==='park'){
       assert.deepEqual([role,body.payload],['driver',{vehicle:'9001',note:'가상 주차'}]);
       parked=body.payload;
     }else if(body.tab==='office'&&body.op==='case'){
@@ -50,7 +79,11 @@ function request(body) {
   const data={role,name:names[role],date:body.date,shift:body.shift,office:'가상',route:'70-2',
     routes:[{office:'가상',route:'70-2'}],reference:'fixture-roster',vehicles:['9001','9002']};
   const at='2099-01-08 10:30';
-  if(body.tab==='inspect'){
+  if(body.tab==='clock'){
+    assert.ok(['driver','manager'].includes(role));
+    clockReply(data);
+    return {fieldVersion:36,ok:true,data,revision:'clock-'+clockLog.length};
+  } else if(body.tab==='inspect'){
     data.myVehicles=n?['9001']:[];
     data.fromShared=role==='driver'&&n>0;
     data.inspections=n<2?[]:[{id:'example',vehicle:'9001',name:names.driver,marks:checks,note:'합성 점검 항목',
@@ -126,7 +159,7 @@ function request(body) {
     };
     const tab=async name=>{
       await click(q('[data-tab="'+name+'"]'));
-      await q({inspect:'.bf-ins',board:'.bf-feed',plan:'.bf-plan',office:'.bf-office'}[name]).waitFor();
+      await q({inspect:'.bf-ins',board:'.bf-feed',plan:'.bf-plan',office:'.bf-office',clock:'.bf-clock'}[name]).waitFor();
     };
     const login=async (role,verified=true)=>{
       await page.evaluate(({role,name,verified})=>{
@@ -203,6 +236,30 @@ function request(body) {
     await click(q('[data-park] button'));
     await q('[data-park]').waitFor({state:'detached'});
     assert.match(await q('.bo-park').innerText(),/가상 주차/);
+    await tab('clock');
+    clockDate=await q('[data-f=date]').inputValue();
+    nextDate=new Date(Date.parse(clockDate+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    for(const [event] of clockSteps){
+      const button=q('.bf-clock button[value="'+event+'"]');
+      if(event==='END'){
+        await fit('clock driver');
+        const select=q('.bf-clock [data-bc-reason]');
+        assert.deepEqual(await select.locator('option').evaluateAll(list=>list.map(o=>o.value)),
+          ['','CHARGED','NO_CHARGE','MAINTENANCE']);
+        await click(button);
+        await q('.bf-msg.warn').waitFor();
+        assert.equal(clockLog.length,7);
+        await select.selectOption('MAINTENANCE');
+      }
+      await click(button);
+      await button.waitFor({state:'detached'});
+    }
+    assert.equal(clockLog.length,clockSteps.length);
+    const times=await q('.bf-clock').innerText();
+    for(const value of [clockDate+' 23:55:00',nextDate+' 00:40:00','정비 입고','00:59:00','00:45:00','00:10:00','00:20:00'])
+      assert.ok(times.includes(value),value);
+    assert.equal(await q('[data-f=date]').inputValue(),clockDate);
+    await fit('clock completed');
     await tab('board');
     await click(q('.bf-compose summary'));
     await q('[data-control=title]').fill('합성 안내');
@@ -214,6 +271,7 @@ function request(body) {
     await logout();
 
     await login('center');
+    assert.equal(await q('[data-tab=clock]').isVisible(),false);
     await click(q('.bi-card summary'));
     for (const stage of ['received','working','done']) {
       if (!await q('.bi-card').evaluate(n=>n.open)) await click(q('.bi-card summary'));
@@ -267,6 +325,14 @@ function request(body) {
     await q('.bp-times').waitFor();
     assert.match(await q('.bf-plan').innerText(),/두 표 일치/);
     assert.equal(events.length,expected.length);
+    await tab('clock');
+    await click(q('.bf-clock summary'));
+    assert.equal(await q('.bf-clock button').count(),0);
+    const roster=await q('.bf-clock').innerText();
+    assert.match(roster,/시험기사/);
+    assert.match(roster,/정비 입고/);
+    assert.doesNotMatch(roster,/출근길|귀가|00:20:00/);
+    await fit('clock manager');
     await tab('board');
     await click(q('.bf-topic summary'));
     assert.match(await q('.bf-comment').innerText(),/정비부 답글 시험/);
@@ -314,6 +380,6 @@ function request(body) {
     assert.equal(await page.evaluate(()=>Object.values(localStorage).join().includes('fake-center')),false);
     await logout();
     assert.deepEqual(errors,[]);
-    console.log('Synthetic field hub: driver, service, manager, print, plan, replies, feedback, parking, office support, widths and delayed logout passed.');
+    console.log('Synthetic field hub: driver, service, manager, print, plan, replies, feedback, parking, office support, overnight duty, widths and delayed logout passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
