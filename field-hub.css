@@ -139,3 +139,23 @@
 .bf-own button{min-width:0;min-height:44px;padding:4px;margin:0;font-size:14px}.bf-own>div{display:flex;gap:8px;margin-top:10px}
 #busField .bf-source{font-size:13px;color:#204467;background:#eef6fc;padding:6px 10px;line-height:1.35;overflow-wrap:anywhere}
 #busField .bf-source summary{cursor:pointer;font-weight:700}#busField .bf-source p{margin:5px 0}
+
+/* 70-2 · Keep the live cockpit intact. Route checks sit immediately below it. */
+.route-guide-panel{box-sizing:border-box;min-width:0;max-width:100%;margin:10px 0;padding:12px;background:#fff;border:1px solid #bbd0dd;border-radius:12px;color:#15394f;line-height:1.48;font-size:14px;text-align:left;overflow-wrap:anywhere}
+.route-guide-panel .route-guide>strong{font-size:16px}
+.route-guide-panel .route-guide p{margin:5px 0}
+.route-guide-panel .rg-next{background:#e1f6ef;color:#085d4f;border-radius:7px;padding:6px 9px;font-size:16px;font-weight:750}
+.route-guide-panel .rg-temporary{padding:7px 9px;border-left:3px solid #b46423;background:#fff5e0;color:#77430d}
+.route-guide-panel small{display:block;color:#496273;font-size:13px}
+.route-guide-panel details{margin:5px 0;border-block-start:1px solid #d6e3ec}
+.route-guide-panel summary{list-style-position:inside;cursor:pointer;min-height:44px;box-sizing:border-box;padding:11px 0;font-weight:750;color:#145478}
+.route-guide-panel h4{font-size:14px;color:#0f5e63;margin:6px 0}
+.route-guide-panel .rg-list{padding:0 0 0 2.45em;list-style:decimal;margin:6px 0;font-variant-numeric:tabular-nums}
+.route-guide-panel .rg-list li{padding:6px;border-bottom:1px solid #e2edf2}
+.route-guide-panel .rg-list .rg-skip{color:#546677}
+.route-guide-panel .rg-list [aria-current=step]{background:#daf2fc;color:#133965;font-weight:750;border-left:3px solid #246da2}
+.route-guide-panel .rg-voice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px}
+.route-guide-panel .rg-voice small{flex:1 1 115px}
+.route-guide-panel .rg-voice button{margin:0;padding:8px 12px;width:auto;min-height:44px;min-width:0;color:#fff;background:#006b65;font-size:15px;line-height:1.35;border-radius:9px;box-shadow:none}
+.route-guide-panel .rg-voice button[aria-pressed=true]{color:#07554e;background:#dcf5ef;border:1px solid #38887f}
+.route-guide-panel .rg-voice button:disabled{opacity:1;color:#536979;background:#e9eff3}

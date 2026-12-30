@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {chromium, webkit} = require('playwright');
+require('node:child_process').execFileSync(process.execPath,[require.resolve('./route-guide.browser.cjs')],{stdio:'inherit'});
 const base = path.resolve(__dirname,'..');
 const site = 'https://synthetic.test';
 const names = {driver:'시험기사',center:'시험정비',manager:'시험관리'};
