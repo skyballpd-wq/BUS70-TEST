@@ -1,5 +1,5 @@
 /* Display helpers: missing telemetry stays missing. No live data is fabricated. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.Bus70Cockpit=api;})(typeof window==='object'?window:this,function(){
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./passenger-meter'):root.Bus70PassengerMeter);if(typeof module==='object'&&module.exports)module.exports=api;else root.Bus70Cockpit=api;})(typeof window==='object'?window:this,function(meter){
   'use strict';
   // Preserve the source label; breaks are only between complete phrase tokens.
   function phraseParts(value){
@@ -98,7 +98,7 @@
       if(i<0||!Number.isFinite(age)||age<0||age>180||![0,1,2].includes(p.stateCd))return null;
       // Exclude layover/deadhead ambiguity at route boundaries.
       if(i===0||i===stops.length-1)return null;
-      return {index:i,order:stops[i].order,stopName:stops[i].name,age:Math.floor(age),observedAt:Number(p.fetchedAt),...passengerFields(p,Number(p.fetchedAt)),vehicle:p.vehicleId,vehicleNo:p.vehicleNo||'',stopGap:Math.abs(i-index),source:'GBIS',reference:true,crowded:[1,2,3,4].includes(p.crowded)?p.crowded:null,fresh:age<=60&&fleet.crossCheck===reference&&!reference.error&&!own.retained&&!fleet.error};
+      return {index:i,order:stops[i].order,stopName:stops[i].name,age:Math.floor(age),observedAt:Number(p.fetchedAt),...passengerFields(p,Number(p.fetchedAt)),vehicle:p.vehicleId,vehicleNo:p.vehicleNo||'',stopGap:Math.abs(i-index),source:'GBIS',reference:true,crowded:meter?.gradeCode?.(p.crowded)??null,fresh:age<=60&&fleet.crossCheck===reference&&!reference.error&&!own.retained&&!fleet.error};
     }).filter(Boolean);
     // Fresh authenticated phone fixes take priority over the same bus's public reference.
     const unique=[...new Map([...publicPeers,...candidates].sort((a,b)=>Number(a.fresh)-Number(b.fresh)||Number(!a.reference)-Number(!b.reference)||b.age-a.age).map(p=>[p.vehicle,p])).values()];
@@ -117,6 +117,14 @@
           Boolean(crowd&&leg(crowd.index)!==leg(p.index))||
           (p.passengerCount!=null&&crowd?.passengerCount!=null&&Number(p.passengerCount)!==Number(crowd.passengerCount))||
           unique.some(r=>r.vehicle!==p.vehicle&&r.fresh&&(r.index===p.index||r.index===index));
+        // Never renew a GBIS grade from the phone's GPS time or a retained report.
+        const gradeAllowed=crowd&&reference.available!==false&&reference.status!=='DIFFERENT'&&
+          (side==='front'?crowd.index>index:crowd.index<index)&&
+          (reference.vehicleId==null||reference.vehicleId===scope.vehicleId)&&
+          (reference.dispatchId==null||reference.dispatchId===scope.dispatchId)&&
+          (reference.route==null||String(reference.route)===String(scope.route))&&
+          (reference.date==null||reference.date===scope.date)&&
+          (reference.fetchedAt==null||now>=reference.fetchedAt&&now-reference.fetchedAt<=60000);
         const reading=p.passengerCount!=null||p.passengerTotals?p:crowd;
         // Carry eligibility, never a name, into the ring and position history.
         const driverBound=!p.uncertainOrder&&matches.length===1&&p.fresh&&!p.positionDisagreement&&!passengerAmbiguous&&
@@ -129,7 +137,7 @@
           (identity.date==null||identity.date===scope.date)&&identity.fresh!==false&&
           (identity.sequence==null||p.sequence==null||Number(identity.sequence)===Number(p.sequence));
         result.push({...p,...(reading?passengerFields(reading,reading.observedAt):{}),passengerAmbiguous,driverBound,
-          crowded:crowd?.crowded??null,fetchedAt:crowd?.observedAt,vehicleNo:identity.vehicleNo||p.vehicleNo||'',
+          crowded:gradeAllowed?crowd.crowded:null,fetchedAt:crowd?.observedAt,vehicleNo:identity.vehicleNo||p.vehicleNo||'',
           sequence:identity.sequence||p.sequence,side,rank:i+1,fraction:(p.index+.5)/stops.length});
       });
     }

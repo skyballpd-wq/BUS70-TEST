@@ -6,6 +6,10 @@
 .bus70-people>svg:nth-child(4){color:#dd5b12}
 .bus70-people>svg:nth-child(5){color:#bd2745}
 .bus70-passengers[data-kind="grade"]{padding:1px 5px;color:#43576e;background:#edf2f8;border-radius:4px}
+/* GBIS is ordinal. All active people share the grade colour, unlike head counts. */
+.headway-card .bus70-passengers[data-kind="grade"] .bus70-people>svg{color:inherit}
+.bus70-passengers[data-level="보통"]{color:#135da8;background:#e3f0ff}
+.bus70-passengers[data-kind="absent"]{color:#50657a}
 .bus70-passengers[data-level="여유"]{color:#11604b;background:#dcf6ec}
 .bus70-passengers[data-level="혼잡"]{color:#8f3c03;background:#ffeddc}
 .bus70-passengers[data-level="매우혼잡"]{color:#9c1531;background:#ffe7ec}
