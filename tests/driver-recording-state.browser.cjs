@@ -28,14 +28,18 @@ const {chromium,webkit}=require('playwright');
       document.getElementById('workDate').value=date;
       const stops=Array.from({length:9},(_,i)=>({id:'demo-'+i,order:i+1,name:'가상'+i,lat:37+i*.002,lng:127,origin:i===0,turnaround:i===4}));
       const leg={startPlace:'가상0',turnPlace:'가상4',endPlace:'가상8'};
-      lastSchedule={ok:true,type:'WORK',date,route:'5',temporalState:'CURRENT',routeProfile:{stops},
+      lastSchedule={ok:true,type:'WORK',date,driverId:'mock',route:'5',temporalState:'CURRENT',routeProfile:{stops},
         trips:[{...leg,trip:2,startTime:'06:00',turnTime:'07:00',endTime:'08:00'},
           {...leg,trip:3,startTime:'10:00',turnTime:'11:00',endTime:'12:00'}],
-        dispatch:{dispatchId:'mock-d',seq:1,vehicleId:'mock-v'},vehicle:{vehicleId:'mock-v',displayNo:'시험00가0001'},runLogs:[]};
-      followCurrentTrip=true;locationTrackingActive=true;locationPermissionState='granted';nativeLocationEnabled=true;
+        dispatch:{status:'확정',dispatchId:'mock-d',seq:1,vehicleId:'mock-v'},vehicle:{vehicleId:'mock-v',displayNo:'시험00가0001'},runLogs:[]};
+      localStorage.setItem('BUS70_AUTO_LOCATION_mock','N');
+      followCurrentTrip=true;locationTrackingActive=false;locationPermissionState='granted';nativeLocationEnabled=true;
       lastDriverPosition={timestamp:Date.now(),coords:{latitude:37,longitude:127,accuracy:6,speed:0}};
       window.starts=0;
-      toggleDriverLocationTracking=()=>{window.starts++;locationTrackingActive=true;};
+      window.stops=0;
+      Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
+        watchPosition(){return ++window.starts;},clearWatch(){window.stops++;}
+      }});
       renderSchedule(false);
       liveFleet.crossCheck={available:true,status:'AGREE',fetchedAt:Date.now(),fleet:[]};
       updateDriverLiveDashboard();
@@ -51,31 +55,51 @@ const {chromium,webkit}=require('playwright');
     assert.match(result.label,/발차 미기록/);assert.match(result.help,/이전 2탕 기록이 없습니다/);
     assert.match(result.help,/3탕 발차 시각/);
     const controls=await page.evaluate(()=>{
-      const button=document.getElementById('locationToggle'),summary=document.getElementById('driverRecordingSummary');
-      const state=()=>[button.textContent,window.starts,localStorage.getItem(driverLocationPreference())];
-      locationTrackingActive=false;locationPermissionState='denied';updateLocationPanel();
-      const noPermission=summary.textContent,before=state();
-      button.click();const after=state();
-      button.click();const paused=state();
-      button.click();const resumed=state();
+      const button=document.getElementById('recordingRetry'),summary=document.getElementById('driverRecordingSummary');
+      resumeDriverLocationIfAllowed();
+      const before=[!!document.getElementById('locationToggle'),button.hidden,window.starts,locationTrackingActive];
+      const policy=document.getElementById('driverRecordingPolicy').textContent;
+      stopDriverLocationTracking(true);locationPermissionState='denied';updateLocationPanel();
+      resumeDriverLocationIfAllowed();
+      const noPermission=summary.textContent,refused=window.starts;
+      button.click();
       const empty=lastSchedule.runLogs.length;
       lastSchedule.runLogs=[{date:'2099-01-08',sequence:1,trip:3,actualStart:'10:01:02'}];
       updateDriverLiveDashboard();
       const saved=summary.textContent;
       gpsPendingCount=()=>2;updateDriverLiveDashboard();
       const pending=summary.textContent;
-      lastSchedule.personalShared=true;locationTrackingActive=false;updateRecordingToggle(button);
-      button.click();
-      return {noPermission,before,after,paused,resumed,empty,saved,pending,guard:button.disabled,starts:window.starts};
+      const d=lastSchedule.dispatch,check=[
+        {type:'REST'},{personalShared:true},{dispatchSource:'DRIVER_SHARED'},{driverId:'else'},
+        {temporalState:'PAST'},{temporalState:'FUTURE'},{date:'2099-01-09'},
+        {dispatch:{...d,status:'예정'}},{dispatch:{...d,predicted:true}},
+        {dispatch:{...d,vehicleId:'other'}},{leaveContext:{dispatchConflict:true}}
+      ].every(patch=>!!recordingBlock({...lastSchedule,...patch}));
+      const activePayload=nativeSchedulePayload(lastSchedule).recordingEligible;
+      lastSchedule.trips[1].deadheadDestination='가상복귀';
+      lastSchedule.runLogs[0].actualEnd='12:00:12';resumeDriverLocationIfAllowed();
+      const returning=locationTrackingActive;
+      lastSchedule.runLogs[0].deadheadReturnedAt='12:12:12';resumeDriverLocationIfAllowed();
+      resumeDriverLocationIfAllowed();
+      const closed=[locationTrackingActive,window.starts,window.stops,gpsPendingCount(),nativeSchedulePayload(lastSchedule).recordingEligible];
+      return {before,policy,noPermission,refused,empty,saved,pending,check,activePayload,returning,closed};
     });
-    assert.match(controls.noPermission,/위치 권한 필요/);
-    assert.deepEqual(controls.before.slice(0,2),['자동기록 시작',0]);
-    assert.deepEqual(controls.after,['자동기록 일시중지',1,'Y']);
-    assert.deepEqual(controls.paused,['자동기록 재개',1,'N']);
-    assert.deepEqual(controls.resumed,['자동기록 일시중지',2,'Y']);
+    assert.deepEqual(controls.before,[false,true,1,true]);assert.match(controls.policy,/자동 기록/);
+    assert.match(controls.noPermission,/위치 권한 필요/);assert.equal(controls.refused,1);
     assert.equal(controls.empty,0);assert.doesNotMatch(controls.saved,/미기록/);
     assert.match(controls.pending,/2건 전송 대기/);
-    assert(controls.guard);assert.equal(controls.starts,2);assert.deepEqual(errors,[]);
-    console.log('First use, independent trip numbering, missing start, permission retry and pending delivery passed');
+    assert(controls.check&&controls.activePayload&&controls.returning);
+    assert.deepEqual(controls.closed,[false,2,2,2,false]);assert.deepEqual(errors,[]);
+    const states=await page.evaluate(()=>{
+      const test=(requested,granted)=>{
+        window.bus70NativeLocationStatus({driverId:'mock',permissionGranted:granted,permissionRequested:requested,
+          active:false,events:[],versionCode:105});
+        return locationPermissionState;
+      };
+      locationPermissionState='unknown';nativeRequestKey='';
+      return [test(undefined,false),test(false,false),test(true,false),test(true,true)];
+    });
+    assert.deepEqual(states,['unknown','unknown','denied','granted']);assert.deepEqual(errors,[]);
+    console.log('First use, independent trip numbering, mandatory start, permission, return and outbox checks passed');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
