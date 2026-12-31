@@ -28,7 +28,7 @@ function fixture(){
     liveFleet:{},liveFleetTimer:0,liveFleetRequestInFlight:false,liveLocationRequestInFlight:false,
     liveLocationSubmittedAt:0,liveLocationSubmittedPosition:null,hasNumericValue:Number.isFinite,
     followCurrentTrip:true,firstActiveTripIndex:()=>0,scheduleRequestId:0,scheduleFollowToday:false,
-    hasNativeLocationBridge:()=>false,locationTrackingActive:false,normalizedRoute:String,
+    hasNativeLocationBridge:()=>false,stopOutsideAssignment(){},locationTrackingActive:false,normalizedRoute:String,
     resetConfirmation:noop,prepareDriverLocationPoints:noop,overlayGpsEvents:noop,applyRouteBrand:noop,el:noop,
     rememberDriverVehicleIdentity:noop,updateDriverLiveDashboard:noop,console:{error:e=>{throw e;}}
   });

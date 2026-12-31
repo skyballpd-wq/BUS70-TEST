@@ -31,7 +31,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
     assert.match(await page.locator('#platformAlertHint').innerText(),/화면 잠금 중.*지원하지 않습니다/);
     await page.evaluate(()=>{
      // Exercise the actual lifecycle handlers with isolated, synthetic movement.
-     lastSchedule={trips:[{trip:1}],dispatch:{id:'TEST-D'},vehicle:{id:'TEST-V'}};
+     lastSchedule={ok:true,type:'WORK',date:todayLocal(),route:'5',driverId:'TEST',trips:[{trip:1}],dispatch:{id:'TEST-D',status:'확정',seq:1},vehicle:{id:'TEST-V'}};
      document.getElementById('workDate').value=todayLocal();
      trackingCoverage=()=>({ready:true,assignmentReady:true,locationReady:true,dispatchId:'TEST-D',vehicleId:'TEST-V'});
      tripCompleted=()=>false;loadOperationData=async()=>{};refreshScheduleOnResume=()=>{};loadDriverLiveLocations=async()=>{};updateDriverLiveDashboard=()=>{};
@@ -42,15 +42,15 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
     assert.equal(await page.evaluate(()=>locationTrackingActive),false);assert.deepEqual(await page.evaluate(()=>cleared),[1]);
     await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});
     assert.equal(await page.evaluate(()=>watches.length),2,'reopen starts a fresh geolocation watch');
-    await page.evaluate(()=>{localStorage.setItem(driverLocationPreference(),'N');suspendBrowserLocation();window.dispatchEvent(new Event('pageshow'));});
-    assert.equal(await page.evaluate(()=>watches.length),2,'manual pause survives reopen');
-    await page.evaluate(()=>{localStorage.setItem(driverLocationPreference(),'Y');tripCompleted=()=>true;window.dispatchEvent(new Event('pageshow'));});
-    assert.equal(await page.evaluate(()=>watches.length),2,'finished shift does not restart');
+    await page.evaluate(()=>{localStorage.setItem('BUS70_AUTO_LOCATION_TEST','N');suspendBrowserLocation();window.dispatchEvent(new Event('pageshow'));});
+    assert.equal(await page.evaluate(()=>watches.length),3,'legacy opt-out cannot disable duty recording');
+    await page.evaluate(()=>{suspendBrowserLocation();lastSchedule.runLogs=[{date:todayLocal(),sequence:1,trip:1,actualEnd:'10:30:00'}];window.dispatchEvent(new Event('pageshow'));});
+    assert.equal(await page.evaluate(()=>watches.length),3,'finished shift does not restart');
    }
    if(native==='ios'){
     assert.equal(await page.locator('#iosInstallHint').isVisible(),false);
     await page.evaluate(()=>{
-     lastSchedule={ok:true,route:'5',trips:[{trip:1,startTime:'08:00',endTime:'10:00',startPlace:'합성 출발',endPlace:'합성 도착'}],dispatch:{id:'TEST-D',seq:1},vehicle:{id:'TEST-V'}};
+     lastSchedule={ok:true,type:'WORK',date:todayLocal(),driverId:'TEST',route:'5',trips:[{trip:1,startTime:'08:00',endTime:'10:00',startPlace:'합성 출발',endPlace:'합성 도착'}],dispatch:{id:'TEST-D',status:'확정',seq:1},vehicle:{id:'TEST-V'}};
      document.getElementById('workDate').value=todayLocal();
      trackingCoverage=()=>({ready:true,assignmentReady:true,locationReady:true});
      updateDriverLiveDashboard=()=>{};toggleDriverLocationTracking();
@@ -60,12 +60,12 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
     await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});suspendBrowserLocation();});
     assert.equal(await page.evaluate(()=>locationTrackingActive),true,'hiding WebView does not stop native location');
     await page.evaluate(()=>stopDriverLocationTracking());
-    assert.equal(await page.evaluate(()=>nativeStopped),true,'native pause reaches iOS');
+    assert.equal(await page.evaluate(()=>nativeStopped),true,'duty stop reaches iOS');
    }
    assert.deepEqual(errors,[]);
    if(process.env.CONTACT_LAYOUT_OUTPUT){fs.mkdirSync(process.env.CONTACT_LAYOUT_OUTPUT,{recursive:true});await page.screenshot({path:process.env.CONTACT_LAYOUT_OUTPUT+'/mobile-compat-'+(native===true?'android':native==='ios'?'ios-native':'iphone')+'.png',fullPage:true});}
    await page.close();
   }
-  console.log('Real page synthetic login, platform controls, direct voice, suspend/reopen, paused and completed guards passed');
+  console.log('Real page synthetic login, platform controls, direct voice, suspend/reopen, mandatory and completed guards passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
