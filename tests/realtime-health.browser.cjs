@@ -16,7 +16,7 @@ let lastDriverPosition={coords:{latitude:37,longitude:127,accuracy:6,speed:6},ti
 let locationTrackingActive=true,locationPermissionState='granted',nativeLocationEnabled=true,locationStatusType='',locationStatusText='',nativeSyncError='',operationDataLoaded=false,scheduleRefreshedAt=0,scheduleRefreshError='',cockpitWeather={};
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 const driverDisplayedContext=()=>context,isDisplayedTripLive=()=>lastSchedule.temporalState==='CURRENT',firstActiveTripIndex=()=>0,runLogForTrip=()=>log;
-const driverLocationPreference=()=>'',gpsPendingCount=()=>0,refreshCockpitWeather=()=>{},routeNavigationState=()=>currentNavigation,matchingOpenIncidents=()=>[],hasNumericValue=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
+const recordingBlock=()=>'',retryRecordingPermission=()=>{},gpsPendingCount=()=>0,refreshCockpitWeather=()=>{},routeNavigationState=()=>currentNavigation,matchingOpenIncidents=()=>[],hasNumericValue=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
 const displayTime=v=>v,driverCountdownLabel=()=>'',actualMoment=()=>null,liveHeadwayLabel=()=>'',scheduleSequence=()=>2,hasNativeLocationBridge=()=>false,cockpitPhaseTable=()=>document.createElement('table');
 ${html.slice(html.indexOf('  let roadSafetyState='),html.indexOf('  function startDriverLiveTimer('))}
 ${section('tripProgressValue','driverTripProgress')}

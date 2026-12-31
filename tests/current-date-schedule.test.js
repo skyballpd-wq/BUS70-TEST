@@ -36,7 +36,7 @@ function fixture() {
     scheduleFollowToday:true,scheduleRequestId:0,scheduleRefreshInFlight:false,
     scheduleRefreshedAt:0,scheduleRefreshAttemptAt:0,scheduleRefreshError:'',
     lastSchedule:null,activeTripIndex:0,followCurrentTrip:true,
-    locationTrackingActive:false,geofenceVisitState:new Map(),navigationMemory:new Map(),
+    stopOutsideAssignment(){},locationTrackingActive:false,geofenceVisitState:new Map(),navigationMemory:new Map(),
     resetConfirmation(){node('confirmScheduleButton').hidden=true;},
     clearDriverAlarms(){},stopDriverLocationTracking(){},stopDriverFleetTimer(){},
     hasNativeLocationBridge:()=>false,el:element,

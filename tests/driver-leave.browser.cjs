@@ -5,7 +5,7 @@ const output=process.env.CONTACT_LAYOUT_OUTPUT||'/tmp/bus70-leave-preview';fs.mk
 function fixture(kind='DESIGNATED') {return `<!doctype html><meta charset="utf-8"><base href="https://bus70.test/"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body class="driver-mode"><div class="app"><header><h1>BUS 5</h1></header><main class="content"><div class="row"><strong>테스트 기사님</strong></div><section id="scheduleResult"></section></main></div><input id="workDate" type="hidden" value="2099-01-10"><script>
 let lastSchedule={ok:true,type:'REST',date:'2099-01-10',leaveContext:{available:true,date:'2099-01-10',shift:'B',groupStatus:'WORK',personalLeave:{kind:'${kind}',type:'휴무',startDate:'2099-01-10',endDate:'2099-01-${kind==='DESIGNATED'?'10':'12'}'},month:{key:'2099-01',groupRestDates:['2099-01-01','2099-01-03','2099-01-05','2099-01-07','2099-01-09','2099-01-11','2099-01-13','2099-01-15','2099-01-17','2099-01-19','2099-01-21','2099-01-23','2099-01-25','2099-01-27','2099-01-29','2099-01-31'],leaves:[]}}};
 lastSchedule.leaveContext.month.leaves=[lastSchedule.leaveContext.personalLeave];
-const scheduleForRequestedDate=x=>x,resetConfirmation=()=>{},stopDriverFleetTimer=()=>{},clearDriverAlarms=()=>{},calendarDateInSeoul=()=> '2099-01-10';
+let dutyChecks=0;const stopOutsideAssignment=data=>{if(data.type==="REST")dutyChecks++;},scheduleForRequestedDate=x=>x,resetConfirmation=()=>{},stopDriverFleetTimer=()=>{},clearDriverAlarms=()=>{},calendarDateInSeoul=()=> '2099-01-10';
 function el(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;}
 ${functions}
 renderSchedule();</script>`;}
@@ -18,7 +18,7 @@ renderSchedule();</script>`;}
       await page.route('https://bus70.test/icons/*',route=>route.fulfill({path:require('path').join(process.cwd(),'icons',new URL(route.request().url()).pathname.split('/').pop()),contentType:'image/png'}));
       await page.setContent(fixture());
       await page.locator('.mascot-stage img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
-      assert.deepEqual(errors,[]);
+      assert.deepEqual(errors,[]);assert.equal(await page.evaluate(()=>dutyChecks),1);
       assert.match(await page.locator('#scheduleResult').innerText(),/개인 지정휴무/);
       assert.equal(await page.locator('#scheduleResult button').count(),0);
       const metrics=await page.locator('.schedule-rest').evaluate(el=>({bottom:el.getBoundingClientRect().bottom,width:document.documentElement.scrollWidth,viewport:innerWidth,breaks:getComputedStyle(el).wordBreak}));
