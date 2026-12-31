@@ -9,8 +9,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 103
-        versionName "0.103-live-reception"
+        versionCode 105
+        versionName "0.105-duty-recording"
     }
 
     sourceSets { test.resources.srcDir "../../tests" }

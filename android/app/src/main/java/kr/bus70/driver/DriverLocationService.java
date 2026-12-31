@@ -31,7 +31,6 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -72,7 +71,8 @@ public class DriverLocationService extends Service implements LocationListener {
     private final java.util.List<CancellationSignal> freshRequests=new java.util.ArrayList<>();
     private final Runnable retryEvents = new Runnable() {
         @Override public void run() {
-            if(loadSchedule())flushEvents();
+            if (!running || !checkDuty()) return;
+            flushEvents();
             long now=System.currentTimeMillis();
             if(store.locationTracking()&&now-store.locationTimestamp()>20000L){
                 setStatus("GPS 재수신 대기 · 위치를 수신하지 못한 구간은 기록할 수 없습니다.");
@@ -135,14 +135,7 @@ public class DriverLocationService extends Service implements LocationListener {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (!locationAllowed()) {
-            failAndStop("위치 권한이 없습니다. 앱에서 위치 권한을 허용하세요.");
-            return START_NOT_STICKY;
-        }
-        if (!loadSchedule()) {
-            failAndStop("로그인 기사·확정 배차·배정 차량 정보를 확인할 수 없습니다.");
-            return START_NOT_STICKY;
-        }
+        if (!checkDuty()) return START_NOT_STICKY;
         if (configuredPoints() == 0 && configuredRouteStops() < 2) {
             failAndStop("검증된 노선 정류장 좌표 또는 위치 기준점이 없어 자동 기록을 시작할 수 없습니다.");
             return START_NOT_STICKY;
@@ -172,8 +165,19 @@ public class DriverLocationService extends Service implements LocationListener {
     }
 
     private boolean locationAllowed() {
-        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean checkDuty() {
+        if (!locationAllowed()) {
+            failAndStop("정확한 위치 권한을 허용한 후 다시 확인하세요.");
+            return false;
+        }
+        if (!loadSchedule() || !RecordingDuty.available(schedule, System.currentTimeMillis())) {
+            failAndStop("당일 확정 배차가 없거나 운행이 종료되어 위치 기록을 마쳤습니다.");
+            return false;
+        }
+        return true;
     }
 
     private boolean loadSchedule() {
@@ -246,10 +250,7 @@ public class DriverLocationService extends Service implements LocationListener {
     }
 
     @Override public void onLocationChanged(Location location) {
-        if (!loadSchedule()) return;
-        ZonedDateTime localNow = ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
-        String serviceDate = localNow.minusHours(3).minusMinutes(30).toLocalDate().toString();
-        if (!serviceDate.equals(schedule.optString("date"))) { failAndStop("운행일이 바뀌었습니다. 오늘 배차를 확인하세요."); return; }
+        if (!running || !checkDuty()) return;
         long now = System.currentTimeMillis(), fix = location.getTime();
         long elapsed=android.os.SystemClock.elapsedRealtimeNanos()/1000000L,fixElapsed=location.getElapsedRealtimeNanos()/1000000L;
         boolean gps=LocationManager.GPS_PROVIDER.equals(location.getProvider());
@@ -266,10 +267,7 @@ public class DriverLocationService extends Service implements LocationListener {
         int index = activeTripIndex(trips);
         JSONObject trip = trips.optJSONObject(index);
         if (trip == null) return;
-        if (!trip.optString("actualEnd").isEmpty() && (!needsReturn(trip) || !trip.optString("deadheadReturnedAt").isEmpty())) {
-            try { if(EventOutbox.pending(new JSONArray(store.eventOutbox()),schedule.optString("driverId"))>0){setStatus("운행기록 임시 저장 완료 · 서버 전송 재시도 중");flushEvents();return;} }catch(Exception ignored){}
-            failAndStop("오늘 탕 운행 자동 기록을 완료했습니다."); return;
-        }
+        if (!trip.optString("actualEnd").isEmpty() && (!needsReturn(trip) || !trip.optString("deadheadReturnedAt").isEmpty())) return;
         int tripNo = trip.optInt("trip", index + 1);
         JSONObject tripStates = states.optJSONObject("trips");
         if (tripStates == null) {
@@ -389,7 +387,9 @@ public class DriverLocationService extends Service implements LocationListener {
     }
 
     private boolean needsReturn(JSONObject trip) {
-        return !trip.optString("deadheadDestination").isEmpty() && !trip.optString("deadheadDestination").equals(trip.optString("endPlace"));
+        JSONArray trips = schedule.optJSONArray("trips");
+        boolean last = trips != null && trips.optJSONObject(trips.length()-1) == trip;
+        return RecordingDuty.needsReturn(trip, last ? schedule.optJSONObject("completionGuidance") : null);
     }
 
     private int activeTripIndex(JSONArray trips) {
@@ -469,7 +469,11 @@ public class DriverLocationService extends Service implements LocationListener {
             if("DEPART".equals(event)||"ARRIVE".equals(event)||"SERVICE_END".equals(event)||"DEADHEAD_RETURN".equals(event))try{AlarmScheduler.sync(this,schedule);}catch(Exception ignored){}
             setStatus(tripNo+"탕 "+eventLabel(event)+" 기기 저장 · 서버 전송 대기");
         } catch(Exception error) { setStatus("기기 저장 실패 · 휴대폰 저장 공간을 확인하세요."); }
-        inFlight.remove(key);flushEvents();
+        inFlight.remove(key);
+        // EventSync owns its network executor. A durable event may be retried
+        // without keeping the GPS service or its listeners alive.
+        flushEvents();
+        if (RecordingDuty.finished(schedule)) failAndStop("오늘 탕 운행 자동 기록을 완료했습니다.");
     }
 
     private void flushEvents() {
@@ -617,6 +621,8 @@ public class DriverLocationService extends Service implements LocationListener {
     }
 
     private void failAndStop(String message) {
+        running=false;
+        main.removeCallbacks(retryEvents);
         store.locationStatus(message);
         store.locationTracking(false);
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -633,12 +639,10 @@ public class DriverLocationService extends Service implements LocationListener {
     private Notification notification(String message) {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent openPending = PendingIntent.getActivity(this, 70540, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Intent stop = new Intent(this, DriverLocationService.class).setAction(ACTION_STOP);
-        PendingIntent stopPending = PendingIntent.getService(this, 70541, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String title = schedule == null ? "BUS70 위치 자동 기록" : schedule.optString("route", "") + "번 · " + schedule.optInt("sequence") + "순차 위치 기록";
         return new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle(title)
                 .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(openPending)
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "추적 중지", stopPending).build()).setOngoing(true).setOnlyAlertOnce(true).build();
+                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_info_details, "기록 상태 보기", openPending).build()).setOngoing(true).setOnlyAlertOnce(true).build();
     }
 
     @Override public void onProviderEnabled(String provider) {}
