@@ -2902,7 +2902,7 @@
     return (Array.isArray(data&&data.runLogs)?data.runLogs:[]).find(v=>v.date===date&&Number(v.sequence)===sequence&&Number(v.trip)===tripNo)||null;
   }
 
-  function tripCompleted(data,trip){const log=runLogForTrip(data,trip),needsReturn=Boolean(trip.deadheadDestination&&trip.deadheadDestination!==trip.endPlace);return Boolean(log&&log.actualEnd&&(!needsReturn||log.deadheadReturnedAt||log.shiftEndedAt));}
+  function tripCompleted(data,trip){const log=runLogForTrip(data,trip),needsReturn=Boolean(trip.deadheadDestination&&trip.deadheadDestination!==(trip.serviceEndPlace||trip.endPlace));return Boolean(log&&log.actualEnd&&(!needsReturn||log.deadheadReturnedAt||log.shiftEndedAt));}
 
   function firstActiveTripIndex(data){
     if(!Array.isArray(data&&data.trips)||!data.trips.length)return 0;
@@ -4230,7 +4230,7 @@
     try{
       const data=lastSchedule,date=document.getElementById("workDate").value,token=authToken,driverId=currentDriverId,d=data.dispatch,vehicle=data.vehicle||{},result=await apiPost(Object.assign({action:"managerAccountUpsert",operation:"driverRunLogSave",token:authToken,date:document.getElementById("workDate").value,route:data.route||vehicle.route||"",dispatchId:d.dispatchId||d.id||"",vehicleId:vehicle.vehicleId||vehicle.id||d.vehicleId||"",sequence:d.seq||d.sequence,trip:trip.trip,event:event,plannedStart:trip.startTime,plannedTurn:trip.turnTime,plannedEnd:trip.endTime,plannedFrontGap:trip.plannedFrontGapMinutes,plannedRearGap:trip.plannedRearGapMinutes,source:"MANUAL"},extra||{}));
       if(authToken!==token||currentDriverId!==driverId||document.getElementById("workDate").value!==date||driverAssignmentBinding(lastSchedule).dispatchId!==driverAssignmentBinding(data).dispatchId)return result;
-      if(result.ok){upsertLocalRunEvent(trip,event,result,extra);if(hasAndroidBridge())syncNativeSchedule(lastSchedule);if((event==="SHIFT_END"||lastSchedule.trips.every(t=>tripCompleted(lastSchedule,t)))&&locationTrackingActive){stopDriverLocationTracking(true);locationStatusText="오늘 운행 자동 기록 완료";}renderSchedule(false);renderRunLogRows((lastSchedule&&lastSchedule.runLogs)||[]);}
+      if(result.ok){upsertLocalRunEvent(trip,event,result,extra);if(hasAndroidBridge())syncNativeSchedule(lastSchedule);if(event==="SHIFT_END")endedRecordingKey=recordingSessionKey(lastSchedule);stopOutsideAssignment(lastSchedule);renderSchedule(false);renderRunLogRows((lastSchedule&&lastSchedule.runLogs)||[]);}
       const feedback=document.getElementById(feedbackId||"confirmResult");if(feedback)feedback.replaceChildren(el("div",result.message||"운행시간을 기록하지 못했습니다.",result.ok?"notice":"notice error"));
       return result;
     } catch(error){
