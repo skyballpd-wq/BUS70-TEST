@@ -1371,7 +1371,7 @@
         <button type="button" id="deviceRefresh">기기 상태 새로고침</button>
         <div id="deviceList" aria-live="polite"></div>
         <h3>기사 가입 승인</h3>
-        <p class="hint">성명·사원번호·노선·근무조와 연결 대상을 확인하세요. 기존 기사의 근무조와 소속은 유지됩니다.</p>
+        <p class="hint">동일인 여부와 발령을 먼저 확인하세요. 사번이 바뀐 양성·예비 기사는 정규전환 적용 후 가입을 별도로 승인합니다.</p>
         <button id="signupMasterLoad" type="button">가입 신청 새로고침</button>
         <div id="signupMasterStatus" role="status" aria-live="polite"></div>
         <div id="signupMasterList"></div>
@@ -1433,6 +1433,7 @@
         <div><label for="transferDriverType">전환 후 기사구분</label><select id="transferDriverType"><option value="">기존 구분 유지</option><option value="노선">정규 노선기사</option><option value="예비">예비기사</option></select></div>
       </div>
       <label for="workChangeReason">사유·현장 메모</label><input id="workChangeReason" type="text" maxlength="100">
+      <button type="button" id="cancelSignupTransfer" class="secondary" hidden>작성 취소 · 가입 목록으로</button>
       <button id="workChangeSave" type="button">근태·대체 처리 저장</button>
       <details><summary>근태 처리 이력</summary><div id="workChangeHistory" class="manager-status"></div></details></div>
     </section>
@@ -1448,7 +1449,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.44
+    소신여객 통합 운행관리 TEST · v89.45
   </footer>
 
 </div>
@@ -1462,7 +1463,7 @@
 <script src="./login-korean.js"></script>
 <script src="./driver-install.js?v=8931"></script>
 <script src="./device-status.js?v=8920"></script>
-<script src="./driver-signup.js?v=8941"></script>
+<script src="./driver-signup.js?v=8945"></script>
 <script src="./manager-replacement.js?v=8821"></script>
 <script src="./operations-notices.js?v=898"></script>
 <script src="./maintenance-board.js?v=895"></script>
@@ -1704,7 +1705,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.44";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.45";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1940,6 +1941,8 @@
     globalThis.pilotDevices?.reset();
     Bus70Notices.reset();Bus70Maintenance.reset();Bus70ManagerLive.close(true);
     Bus70Replacement.reset();
+    if(typeof closeSignupDraft==="function")closeSignupDraft();
+    masterAdminData={accounts:[],drivers:[]};
     Bus70Signup.clear();Bus70Signup.resetMaster();
     stopDriverLocationTracking(true);
     stopDriverFleetTimer();
@@ -2248,13 +2251,52 @@
       : body;
   }
 
+  let signupDraft=null;
+  function closeSignupDraft(){
+    if(!signupDraft)return;
+    signupDraft=null;
+    for(const id of ["workChangeDriver","workChangeType","transferRoute","transferShift","transferEmpId","workChangeStart","workChangeEnd"]){
+      document.getElementById(id).disabled=false;
+    }
+    for(const id of ["transferRoute","transferEmpId","transferDriverType","workChangeDriver","workChangeReason"])document.getElementById(id).value="";
+    document.getElementById("workChangeType").value="휴무";
+    document.getElementById("workChangeDate").value=document.getElementById("managerDate").value||calendarDateInSeoul();
+    document.getElementById("cancelSignupTransfer").hidden=true;
+    document.getElementById("workChangeSave").textContent="근태·대체 처리 저장";
+    refreshWorkChangeDrivers();
+  }
+  function openSignupTransfer(draft){
+    if(!authToken||currentRole!=="MASTER"||!currentIsManager||managerPage!=="ROSTER"||document.getElementById("workChangeSave").disabled)return;
+    if(["workChangeDriver","workChangeReason","workChangeStart","workChangeEnd","workChangeReplacement","workChangeSequence"].some(id=>document.getElementById(id).value)&&
+       !confirm("작성 중인 근태 내용을 지우고 정규전환을 작성할까요?"))return;
+    signupDraft=draft;
+    showManagerPage("ATTENDANCE",false);
+    for(const id of ["workChangeDate","workChangeReason","workChangeStart","workChangeEnd"])document.getElementById(id).value="";
+    document.getElementById("workChangeType").value="정규전환";
+    refreshWorkChangeDrivers();
+    document.getElementById("workChangeDriver").value=draft.driverId;
+    if(!document.getElementById("workChangeDriver").value){closeSignupDraft();return masterStatus("기존 기사를 다시 확인하세요.");}
+    for(const id of ["workChangeDriver","workChangeType","transferRoute","transferShift","transferEmpId","workChangeStart","workChangeEnd"])document.getElementById(id).disabled=true;
+    document.getElementById("transferRoute").value=draft.route;
+    document.getElementById("transferShift").value=draft.shift;
+    document.getElementById("transferEmpId").value=draft.empId;
+    document.getElementById("transferDriverType").value=draft.driverType==="예비"?"예비":"노선";
+    document.getElementById("cancelSignupTransfer").hidden=false;
+    document.getElementById("workChangeSave").textContent="기존 기사 ID로 정규전환 저장";
+    refreshWorkChangeReplacements();
+    masterStatus("동일인과 발령을 확인한 뒤 적용 날짜와 기사구분을 선택하세요. 저장해도 가입은 승인되지 않습니다.",true);
+    document.getElementById("workChangeDate").focus();
+  }
+  document.getElementById("cancelSignupTransfer").addEventListener("click",()=>showManagerPage("ROSTER"));
   function refreshWorkChangeMode() {
     const type=document.getElementById("workChangeType").value,returning=isReturnWorkChange(type)||type==="정규전환"||type==="노선이동";
     ["workChangeSequence","workChangeReplacement","replacementScope"].forEach(id=>{
       const field=document.getElementById(id);field.disabled=returning;
       if(returning)field.value=id==="replacementScope"?"SAME":"";
     });
-    document.getElementById("workChangeHint").textContent=returning
+    document.getElementById("workChangeHint").textContent=signupDraft
+      ? "정규전환 작성 중 · 적용일 03:30 이후 운영정보와 가입 목록을 불러와 다시 대조한 뒤 승인하세요. 기존 배차는 유지합니다."
+      : returning
       ? type+"는 적용 날짜와 대상 기사를 기준으로 저장합니다. 순차·대체기사 선택은 필요하지 않습니다."
       : "정상 휴무는 날짜와 기사만 먼저 저장합니다. 확정 배차의 기사를 대체할 때만 순차와 대체기사를 함께 선택합니다.";
   }
@@ -2265,7 +2307,7 @@
     const date=document.getElementById("workChangeDate").value||todayLocal();
     const type=document.getElementById("workChangeType").value;
     const states=persistentWorkStates(date), affected=document.getElementById("workChangeDriver"), previous=affected.value;
-    const roster=filteredManagerPeople(masterAdminData.drivers);
+    const roster=signupDraft?masterAdminData.drivers.filter(d=>d.driverId===signupDraft.driverId):filteredManagerPeople(masterAdminData.drivers);
     const source=type==="복귀" ? roster.filter(d=>states[d.driverId]?.type==="병가")
       : type==="재입사" ? roster.filter(d=>states[d.driverId]?.type==="퇴직") : roster.filter(d=>d.status!=="퇴직");
     affected.replaceChildren(new Option(type==="복귀"?"병가 복귀 기사를 선택하세요":type==="재입사"?"재입사 기사를 선택하세요":"기사를 선택하세요",""));
@@ -2289,6 +2331,7 @@
     if(!masterAdminData)return;
     const driver=masterAdminData.drivers.find(d=>d.driverId===document.getElementById("workChangeDriver").value);
     if(!driver)return;
+    if(signupDraft)return;
     if(transfer){document.getElementById("transferRoute").value=driver.route||"";document.getElementById("transferShift").value=["A","B","예비"].includes(driver.shift)?driver.shift:"B";document.getElementById("transferEmpId").value="";document.getElementById("transferDriverType").value=selectedType==="정규전환"?(driver.driverType==="예비"?"예비":"노선"):"";}
     if(!rehire)return;
     document.getElementById("rehireEmpId").value=driver.empId||"";
@@ -2336,7 +2379,9 @@
     const button = document.getElementById("masterAdminLoad");
     button.disabled = true;
     try {
-      const result = await apiPost({action:"managerAccountList", operation:"masterAdminBootstrap", token:authToken});
+      const session=authToken;
+      const result = await apiPost({action:"managerAccountList", operation:"masterAdminBootstrap", token:session});
+      if(!session||authToken!==session||!currentIsManager)return;
       if (!result.ok) return masterStatus(result.message || "운영정보를 불러오지 못했습니다.");
       populateMasterAdmin(result);
       masterStatus("운영계정과 기사정보를 불러왔습니다.", true);
@@ -2389,6 +2434,9 @@
 
   async function saveWorkChange(){
     const button=document.getElementById("workChangeSave"), body={action:"managerAccountUpsert",operation:"workChangeSave",token:authToken,date:document.getElementById("workChangeDate").value,type:document.getElementById("workChangeType").value,driverId:document.getElementById("workChangeDriver").value,sequence:document.getElementById("workChangeSequence").value,replacementId:document.getElementById("workChangeReplacement").value,startTime:document.getElementById("workChangeStart").value,endTime:document.getElementById("workChangeEnd").value,reason:document.getElementById("workChangeReason").value.trim(),rehireEmpId:document.getElementById("rehireEmpId").value,rehireShift:document.getElementById("rehireShift").value,rehireRoute:document.getElementById("rehireRoute").value.trim(),newRoute:document.getElementById("transferRoute").value.trim(),newShift:document.getElementById("transferShift").value,newEmpId:document.getElementById("transferEmpId").value.trim(),newDriverType:document.getElementById("transferDriverType").value};
+    if(button.disabled)return;
+    const draft=signupDraft,originalReason=body.reason;
+    if(draft&&body.type!=="정규전환")return;
     if(body.type==="정규전환"){if(!/^4\d{5}$/.test(body.newEmpId))return masterStatus("새 정규 사원번호 6자리를 입력하세요.");body.type="노선이동";body.reason="정규 전환"+(body.reason?" · "+body.reason:"");body.sequence="";body.replacementId="";}
     body.crossRouteReplacement=document.getElementById("replacementScope").value!=="SAME";
     Object.assign(body,normalizeWorkChangeDispatch(body));
@@ -2397,7 +2445,29 @@
     if(body.type==="노선이동"&&(!body.newRoute||!["A","B","예비"].includes(body.newShift)))return masterStatus("이동할 노선과 근무조를 확인하세요.");
     if(body.type==="노선이동"&&body.newEmpId&&!/^4\d{5}$/.test(body.newEmpId))return masterStatus("정규 전환 사원번호는 4로 시작하는 6자리 번호를 입력하세요.");
     if((body.sequence&&!body.replacementId)||(!body.sequence&&body.replacementId))return masterStatus("배차 변경 시 순차와 대체기사를 함께 선택하세요.");
-    button.disabled=true; try{const result=await apiPost(body); masterStatus(result.message||"저장하지 못했습니다.",result.ok); if(result.ok)await loadMasterAdmin();}catch(error){masterStatus("서버 통신에 실패했습니다.");}finally{button.disabled=false;}
+    button.disabled=true;
+    try{
+      if(draft){
+        const error=await Bus70Signup.verifyTransfer(draft,body);
+        if(authToken!==body.token||draft!==signupDraft||currentRole!=="MASTER")return;
+        if(error)return masterStatus(error);
+        if(body.date!==document.getElementById("workChangeDate").value||body.newDriverType!==document.getElementById("transferDriverType").value||
+           originalReason!==document.getElementById("workChangeReason").value.trim())
+          return masterStatus("입력이 바뀌었습니다. 다시 확인하고 저장하세요.");
+        body.sequence=body.replacementId=body.startTime=body.endTime="";
+        body.crossRouteReplacement=false;
+      }
+      const result=await apiPost(body);
+      if(authToken!==body.token||draft&&draft!==signupDraft)return;
+      if(!result.ok)return masterStatus(result.message||"저장하지 못했습니다.");
+      if(draft&&draft===signupDraft)closeSignupDraft();
+      await loadMasterAdmin();
+      if(draft&&authToken===body.token&&currentRole==="MASTER"&&managerPage==="ATTENDANCE"){
+        showManagerPage("ROSTER");
+        masterStatus(body.date+" 정규전환 저장 완료. 발령 적용 후 기존 기사와 다시 대조하여 가입을 승인하세요.",true);
+      }
+    }catch(error){masterStatus("저장 결과를 확인할 수 없습니다. 근태 처리 이력을 먼저 확인하세요.");}
+    finally{button.disabled=false;}
   }
 
   document.getElementById("masterAdminLoad").addEventListener("click", loadMasterAdmin);
@@ -5433,7 +5503,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:()=>masterAdminData?.drivers||[],
-    native:hasAndroidBridge,version:'89.44'
+    native:hasAndroidBridge,version:'89.45'
   });
   function monitorSpeechTest(speech){
     const owner=authToken;
@@ -5454,6 +5524,7 @@
   }
   function showManagerPage(page,focus=true,noticeDraft=null){
     if(!currentIsManager)return;
+    if(page!=="ATTENDANCE")closeSignupDraft();
     const titles={LIVE:"전체 차량 간격",HOME:"소장 업무 홈",DISPATCH:"배차·시간표",ATTENDANCE:"근태·대체",ROSTER:"기사 관리",FLEET:"차량·정비",CONTACTS:"긴급연락망",SETTINGS:"계정 설정",REPLACEMENT:"차량 대차",NOTICES:"기사 공지·수신 확인"};
     managerPage=titles[page]?page:"HOME";
     document.getElementById("managerContext").hidden=["REPLACEMENT","NOTICES"].includes(managerPage);
@@ -5505,6 +5576,7 @@
     return (operationData.vehicles||[]).filter(v=>route==="ALL"||String(v.route)===route).slice().sort((a,b)=>String(a.route).localeCompare(String(b.route),"ko",{numeric:true})||String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
   }
   function refreshManagerContext(){
+    closeSignupDraft();
     const date=document.getElementById("managerDate").value,route=document.getElementById("managerRoute").value;
     document.getElementById("workChangeDate").value=date;document.getElementById("incidentDate").value=date;
     document.getElementById("adjustmentDate").value=date;
@@ -5646,7 +5718,8 @@
   setApiState("", "로그인 시 서버 연결을 확인합니다.");
   restoreRememberedDriver().finally(()=>Bus70Signup.start({
     api:body=>apiPost(body),today:calendarDateInSeoul,loggedIn:()=>Boolean(authToken||officeToken),token:()=>authToken,role:()=>currentRole,
-    accept:acceptLogin,updated:()=>loadMasterAdmin()
+    accept:acceptLogin,updated:()=>loadMasterAdmin(),
+    roster:()=>currentRole==="MASTER"?masterAdminData:null,refreshRoster:loadMasterAdmin,serviceDate:todayLocal,openTransfer:openSignupTransfer
   }));
 
 </script>

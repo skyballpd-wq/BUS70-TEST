@@ -53,7 +53,7 @@ const out=process.env.CONTACT_LAYOUT_OUTPUT||'/tmp/bus70-signup';fs.mkdirSync(ou
     apiPost=async body=>{
      requests.push(body);
      if(body.operation==='driverSignupList'){
-      const existing={driverId:'EXISTING',name:'시험기사',empId:'',route,shift,status:'재직',revision:'D'};
+      const existing={driverId:'EXISTING',name:'시험기사',empId:'',route,shift,driverType:'노선',status:'재직',revision:'D'};
       const candidates=newDriver?[]:[existing,{...existing,driverId:'WRONG',shift:shift==='B'?'A':'B'}];
       return {ok:true,requests:[{requestId:'JOIN-SYNTHETIC',name:'시험기사',empId:'000001',route,shift:legacy?'':shift,status:'대기',revision:'R',candidates}]};
      }
@@ -63,7 +63,7 @@ const out=process.env.CONTACT_LAYOUT_OUTPUT||'/tmp/bus70-signup';fs.mkdirSync(ou
     initManagerWorkspace();showManagerPage('ROSTER',false);
    },{route,shift,legacy,newDriver});
    await page.locator('#signupMasterLoad').click();await page.getByRole('heading',{name:'시험기사 · 000001'}).waitFor();
-   await page.getByRole('button',{name:'확인 후 승인',exact:true}).click();
+   assert.ok(await page.getByRole('button',{name:'확인 후 승인',exact:true}).isDisabled());
    assert.equal(await page.evaluate(()=>requests.filter(r=>r.operation==='driverSignupReview').length),0,'explicit review required');
    const connection=page.getByLabel('시험기사 연결 기사');
    const confirm=page.getByLabel('성명·사원번호·노선·근무조와 연결 대상을 확인했습니다.');
@@ -76,13 +76,13 @@ const out=process.env.CONTACT_LAYOUT_OUTPUT||'/tmp/bus70-signup';fs.mkdirSync(ou
     await connection.selectOption('WRONG');
     if(legacy){
      await confirm.check();
-     await page.getByRole('button',{name:'확인 후 승인',exact:true}).click();
+     assert.ok(await page.getByRole('button',{name:'확인 후 승인',exact:true}).isDisabled());
      assert.equal(await page.evaluate(()=>requests.filter(r=>r.operation==='driverSignupReview').length),0);
      await page.getByLabel('시험기사 확인한 근무조').selectOption(shift);
      assert.equal(await confirm.isChecked(),false);
     }
     await confirm.check();
-    await page.getByRole('button',{name:'확인 후 승인',exact:true}).click();
+    assert.ok(await page.getByRole('button',{name:'확인 후 승인',exact:true}).isDisabled());
     assert.equal(await page.evaluate(()=>requests.filter(r=>r.operation==='driverSignupReview').length),0,'shift mismatch blocked');
     await connection.selectOption('EXISTING');
     assert.equal(await confirm.isChecked(),false);
@@ -94,6 +94,47 @@ const out=process.env.CONTACT_LAYOUT_OUTPUT||'/tmp/bus70-signup';fs.mkdirSync(ou
    const review=await page.evaluate(()=>requests.find(r=>r.operation==='driverSignupReview'));
    assert.equal(review.route,route);assert.equal(review.shift,shift);assert.equal(review.reserve,newDriver);
    assert.equal(review.driverId,newDriver?'NEW':'EXISTING');assert.equal(review.driverRevision,newDriver?'':'D');assert.equal(review.revision,'R');assert.equal(review.confirmed,true);
+   if(width===320||width===1024){
+     await page.clock.setFixedTime(new Date('2030-02-10T09:00:00+09:00'));
+     await page.evaluate(async()=>{
+       const old={driverId:'TEST-EXISTING',name:'전환시험',route:'70',shift:'B',empId:'000007',status:'재직',driverType:'양성',revision:'old'};
+       const r={requestId:'TEST-REQUEST',name:old.name,empId:'400008',route:'70-2',shift:'A',status:'대기',revision:'pending',candidates:[old]};
+       const workChanges=[];
+       window.transferWrites=[];
+       apiPost=async b=>{
+         if(b.operation==='masterAdminBootstrap')return {ok:true,drivers:[old],accounts:[],workChanges:[...workChanges],canManageAccounts:true};
+         if(b.operation==='driverSignupList')return {ok:true,requests:[r]};
+         if(b.action==='managerAccountUpsert')window.transferWrites.push(b);
+         if(b.operation==='workChangeSave'){workChanges.push({...b});return {ok:true};}
+         return {ok:false};
+       };
+       await loadMasterAdmin();await Bus70Signup.loadMaster();
+     });
+     const transferCard=page.locator('#signupMasterList article').filter({hasText:'전환시험'});
+     const choose=()=>transferCard.getByLabel('전환시험 연결 기사').selectOption('TEST-EXISTING');
+     const start=transferCard.getByRole('button',{name:'정규전환 작성'});
+     await choose();
+     assert.ok(await start.isDisabled());
+     await transferCard.getByRole('checkbox',{name:/연결 대상을 확인/}).check();
+     assert.ok(await transferCard.getByRole('button',{name:'확인 후 승인'}).isDisabled());
+     await start.click();
+     assert.equal(await page.locator('#workChangeDate').inputValue(),'');
+     await page.locator('#workChangeDate').fill('2030-02-11');await page.locator('#workChangeDate').blur();
+     assert.equal(await page.locator('#transferEmpId').inputValue(),'400008');
+     assert.equal(await page.locator('#workChangeDriver').inputValue(),'TEST-EXISTING');
+     assert.equal(await page.evaluate(()=>transferWrites.length),0);
+     await page.locator('#workChangeSave').click();
+     await transferCard.waitFor({state:'visible'});
+     await choose();
+     assert.match(await transferCard.innerText(),/2030-02-11.*03:30/);
+     assert.equal(await start.isVisible(),false);
+     const saved=await page.evaluate(()=>transferWrites);
+     assert.equal(saved.length,1);
+     const change=saved[0];
+     for(const [k,v] of Object.entries({driverId:'TEST-EXISTING',type:'노선이동',operation:'workChangeSave',newEmpId:'400008',newRoute:'70-2',newShift:'A',newDriverType:'노선',date:'2030-02-11',sequence:'',replacementId:'',crossRouteReplacement:false}))assert.equal(change[k],v,k);
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+     await transferCard.screenshot({path:path.join(out,'transfer-review-'+width+'.png')});
+   }
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close();}
