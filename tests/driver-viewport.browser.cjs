@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=require('playwright');
-for (const suite of ['./departure-order.test.js','./driver-fleet.test.js','./driver-speech-boost.browser.cjs','./field-hub.browser.cjs']) {
+for (const suite of ['./departure-order.test.js','./driver-fleet.test.js','./driver-speech-boost.browser.cjs','./driver-recording-state.browser.cjs','./field-hub.browser.cjs']) {
   require('node:child_process').execFileSync(process.execPath,[require.resolve(suite)],{stdio:'inherit'});
 }
 (async()=>{
