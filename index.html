@@ -2294,7 +2294,7 @@
       const field=document.getElementById(id);field.disabled=returning;
       if(returning)field.value=id==="replacementScope"?"SAME":"";
     });
-    document.getElementById("workChangeHint").textContent=signupDraft
+    document.getElementById("workChangeHint").textContent=type==="정규전환"&&signupDraft
       ? "정규전환 작성 중 · 적용일 03:30 이후 운영정보와 가입 목록을 불러와 다시 대조한 뒤 승인하세요. 기존 배차는 유지합니다."
       : returning
       ? type+"는 적용 날짜와 대상 기사를 기준으로 저장합니다. 순차·대체기사 선택은 필요하지 않습니다."
@@ -2435,8 +2435,7 @@
   async function saveWorkChange(){
     const button=document.getElementById("workChangeSave"), body={action:"managerAccountUpsert",operation:"workChangeSave",token:authToken,date:document.getElementById("workChangeDate").value,type:document.getElementById("workChangeType").value,driverId:document.getElementById("workChangeDriver").value,sequence:document.getElementById("workChangeSequence").value,replacementId:document.getElementById("workChangeReplacement").value,startTime:document.getElementById("workChangeStart").value,endTime:document.getElementById("workChangeEnd").value,reason:document.getElementById("workChangeReason").value.trim(),rehireEmpId:document.getElementById("rehireEmpId").value,rehireShift:document.getElementById("rehireShift").value,rehireRoute:document.getElementById("rehireRoute").value.trim(),newRoute:document.getElementById("transferRoute").value.trim(),newShift:document.getElementById("transferShift").value,newEmpId:document.getElementById("transferEmpId").value.trim(),newDriverType:document.getElementById("transferDriverType").value};
     if(button.disabled)return;
-    const draft=signupDraft,originalReason=body.reason;
-    if(draft&&body.type!=="정규전환")return;
+    const draft=body.type==="정규전환"?signupDraft:null,originalReason=body.reason;
     if(body.type==="정규전환"){if(!/^4\d{5}$/.test(body.newEmpId))return masterStatus("새 정규 사원번호 6자리를 입력하세요.");body.type="노선이동";body.reason="정규 전환"+(body.reason?" · "+body.reason:"");body.sequence="";body.replacementId="";}
     body.crossRouteReplacement=document.getElementById("replacementScope").value!=="SAME";
     Object.assign(body,normalizeWorkChangeDispatch(body));
@@ -2460,6 +2459,7 @@
       const result=await apiPost(body);
       if(authToken!==body.token||draft&&draft!==signupDraft)return;
       if(!result.ok)return masterStatus(result.message||"저장하지 못했습니다.");
+      masterStatus(result.message||"저장했습니다.",true);
       if(draft&&draft===signupDraft)closeSignupDraft();
       await loadMasterAdmin();
       if(draft&&authToken===body.token&&currentRole==="MASTER"&&managerPage==="ATTENDANCE"){

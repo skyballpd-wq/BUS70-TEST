@@ -23,7 +23,13 @@ assert.match(service, /put\("operation", "driverLiveLocationSave"\)/);
 assert.match(service, /minimumIntervalSeconds/);
 assert.match(service, /configuredRouteStops/);
 assert.match(service, /schedule\.optString\("vehicleId"\)/);
-assert.match(service, /로그인 기사·확정 배차·배정 차량/);
+// Check the assignment gate itself. Notification copy can change independently.
+const duty = fs.readFileSync('android/app/src/main/java/kr/bus70/driver/RecordingDuty.java', 'utf8');
+assert.match(service, /!loadSchedule\(\) \|\| !RecordingDuty\.available\(schedule, System\.currentTimeMillis\(\)\)/);
+assert.match(duty, /!Boolean\.TRUE\.equals\(plan\.opt\("recordingEligible"\)\)/);
+assert.match(duty, /"driverId","dispatchId","vehicleId"/);
+assert.match(duty, /plan\.isNull\(key\) \|\| plan\.optString\(key\)\.trim\(\)\.isEmpty\(\)\) return false/);
+assert.match(duty, /date\.equals\(plan\.optString\("date"\)\) && !finished\(plan\)/);
 assert.match(service, /VEHICLE_MISMATCH/);
 assert.match(service, /put\("source", "GPS_AUTO"\)/);
 assert.match(service, /TripOrder\.actual\(schedule\.optJSONArray\("trips"\)\)/);
