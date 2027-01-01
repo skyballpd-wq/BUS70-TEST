@@ -51,7 +51,7 @@ const {chromium,webkit}=require('playwright');
         renderSchedule(false);
       };
       window.fix=(order,age=0)=>{
-        const s=stops[order-1];
+        const s=(lastSchedule.routeProfile?.stops||stops)[order-1];
         const bus={source:'GBIS',available:true,fetchedAt:Date.now()-age,stationSeq:order,stationId:s.externalStopId,stationName:s.name,stateCd:2};
         lastSchedule[lastSchedule.personalShared?'personalBus':'officialBus']=bus;
         scheduleRefreshedAt=Date.now();
@@ -145,7 +145,49 @@ const {chromium,webkit}=require('playwright');
     assert.deepEqual((await messages()).slice(before),['정류장 안내를 켰습니다.']);
     await page.evaluate(()=>{lastSchedule.dispatch.vehicleId='mock-other';refreshRouteGuide();});
     assert.equal(await btn.isVisible(),false);
+    // Driver notice remains in the verified inbox across refreshes, without autoplay.
+    assert.ok(await page.locator('#routeVoiceBulletin').isVisible());
+    assert.match(await page.locator('#routeVoiceBulletin').innerText(),/70번 양성기사/);
+    assert.equal(await page.locator('#routeVoiceBulletin video').count(),0);
+    for(const route of ['5','23','70']){
+      await page.evaluate(route=>{
+        fixture(false);
+        const d=lastSchedule;
+        d.route=d.vehicle.route=d.dispatch.route=route;
+        const stops=d.guide42.stops.map((p,i)=>({...p,name:i===8?'가상차고지':i===0?'가상차고지':i===5?'가상교차로(경유)':p.name,
+          id:'test-'+i,provider:'GYEONGGI_BUS_ROUTE_V2',origin:i===0,terminal:i===4,direction:i<=4?'기점→회차':'회차→기점'}));
+        d.routeProfile={route,stops,stopCount:stops.length};
+        delete d.guide42;
+        Object.assign(d.trips[0],{startPlace:'가상차고지',turnPlace:'가상회차',endPlace:'가상차고지',serviceEndType:'ROUND_TRIP'});
+        renderSchedule(false);
+      },route);
+      assert.equal(await btn.isEnabled(),true);
+      assert.equal(await btn.getAttribute('aria-pressed'),'false');
+      assert.equal(await direction.getAttribute('aria-pressed'),'false');
+      assert.equal(await page.locator('.route-guide>strong').first().innerText(),route+'번 정류장 안내');
+      await direction.click();await finish();await btn.click();await finish();
+      await fix(2);await fix(3);
+      assert.match((await messages()).at(-1),/가상회차 방면.*가상정류장4/);await finish();
+      await fix(5);
+      assert.match((await messages()).at(-1),/회차 후 가상차고지 방면.*가상정류장7/);await finish();
+    }
+    // Test the training clip control without any external media transfer.
+    await page.evaluate(()=>{
+      lastSchedule.runLogs=[];
+      Bus70Notices.tick();
+      window.lessonPlays=0;
+      HTMLMediaElement.prototype.play=async function(){window.lessonPlays++;};
+      HTMLMediaElement.prototype.pause=function(){};
+      HTMLMediaElement.prototype.load=function(){};
+      document.body.classList.remove('live-first-screen');
+      refreshRouteGuide();
+    });
+    await page.locator('#routeVoiceHelp').click();
+    assert.equal(await page.evaluate(()=>window.lessonPlays),1);
+    assert.equal(await page.locator('#routeVoiceBulletin video').count(),1);
     await page.evaluate(()=>{Bus70Notices.reset();delete window.Bus70Android;});
+    assert.equal(await page.locator('#routeVoiceBulletin video').count(),0);
+    assert.equal(await page.locator('#routeVoiceBulletin').isVisible(),false);
     await page.evaluate(()=>{window.BusRouteGuide=undefined;fixture(true);updateDriverLiveDashboard();});
     assert.equal(await btn.count(),0);assert.equal(await page.locator('.bf-own').count(),1);
     await page.evaluate(()=>showLoginScreen());
