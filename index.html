@@ -1509,7 +1509,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.49
+    소신여객 통합 운행관리 TEST · v89.50
   </footer>
 
 </div>
@@ -1527,13 +1527,13 @@
 <script src="./device-status.js?v=8946"></script>
 <script src="./driver-signup.js?v=8945"></script>
 <script src="./manager-replacement.js?v=8821"></script>
-<script src="./operations-notices.js?v=8949"></script>
+<script src="./operations-notices.js?v=8950"></script>
 <script src="./maintenance-board.js?v=895"></script>
 <script src="./field-inspection.js?v=8941"></script>
 <script src="./field-scan.js?v=8941"></script>
 <script src="./field-voice.js?v=8941"></script>
 <script src="./field-sources.js?v=8941"></script>
-<script src="./route-guide.js?v=8949"></script>
+<script src="./route-guide.js?v=8950"></script>
 <script src="./field-plan.js?v=8941"></script>
 <script src="./field-office.js?v=8941"></script>
 <script src="./field-staff.js?v=8941"></script>
@@ -1790,7 +1790,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.49";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.50";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -3631,7 +3631,8 @@
   }
   function routeGuideOwner(d){
     if(!d?.ok||d.type!=="WORK"||!authToken||currentRole||!currentDriverId||d.driverId!==currentDriverId||
-      d.route!=="70-2"||!d.trips?.length||!d.dispatch||!d.vehicle||d.leaveContext?.dispatchConflict||
+      !["5","23","70","70-2"].includes(d.route)||(d.route!=="70-2"&&!d.routeProfile?.stops?.length)||
+      !d.trips?.length||!d.dispatch||!d.vehicle||d.leaveContext?.dispatchConflict||
       d.date!==document.getElementById("workDate").value||d.dispatch.date!==d.date||
       (d.dispatch.route&&d.dispatch.route!==d.route)||(d.vehicle.route&&d.vehicle.route!==d.route))return "";
     const b=driverAssignmentBinding(d);
@@ -3728,7 +3729,7 @@
         (guideUtterance.order&&(!v.ready||blocked||guideUtterance.scope!==v.scope))))stopRouteSpeech();
     const order=BusRouteGuide.update(document,live,now,v.scope,
       v.ready&&!blocked?(message,n)=>speakRouteGuide(message,v,n):null,
-      {stops:guideStops,direction:guideDirection,conflict:blocked,gps:routeGuideGPS(d,v,now)});
+      {trip:v.trip,stops:guideStops,direction:guideDirection,conflict:blocked,gps:routeGuideGPS(d,v,now)});
     if(guideUtterance?.order&&guideUtterance.order!==order)stopRouteSpeech();
     for(const [button,kind,on] of [[btn,"정류장",guideStops],[dir,"방면",guideDirection]]){
       button.disabled=!v.available;
@@ -3736,6 +3737,8 @@
       if(button.textContent!==title)button.textContent=title;
       button.setAttribute("aria-pressed",String(on));
     }
+    const help=document.getElementById("routeVoiceHelp");
+    if(help)help.disabled=!historySession().verified||!noticeCanInteract()||!globalThis.Bus70Notices?.openGuideFilm;
     const info=document.getElementById("routeVoiceStatus");
     const using=[guideStops?"정류장":"",guideDirection?"방면":""].filter(Boolean).join("·");
     const label=!v.day?"오늘 운행만 음성 안내":!historySession().verified?"로그인 확인 후 사용 가능":
@@ -3767,7 +3770,13 @@
       };
       bar.append(button);
     }
-    bar.append(info);
+    const lesson=el("button","사용법 영상 36초");
+    lesson.id="routeVoiceHelp";lesson.type="button";
+    lesson.onclick=()=>{
+      if(historySession().verified&&routeGuideOwner(lastSchedule)===routeGuideOwner(data)&&noticeCanInteract())
+        Bus70Notices.openGuideFilm?.();
+    };
+    bar.append(lesson,info);
     // Keep controls reachable even when the long ordered stop list is expanded.
     panel.prepend(bar);
     const secondary=parent.querySelector(".driver-live-secondary");
@@ -5717,7 +5726,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:(date)=>managerPeopleAtDate(masterAdminData?.drivers||[],date||todayLocal()),
-    native:hasAndroidBridge,version:'89.49',build:105,day:serviceDateInSeoul
+    native:hasAndroidBridge,version:'89.50',build:105,day:serviceDateInSeoul
   });
   globalThis.driverReadiness=window.Bus70DriverReadiness?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole}),

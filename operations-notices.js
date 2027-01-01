@@ -36,10 +36,43 @@
     try{ticket.complete(state);}catch(ignore){}
   }
   function stopGuide(){finishGuide(guide,'INTERRUPTED',true);}
-  function interrupt(){stopGuide();stopSpeech();}
+  // A permanent driver-only help notice, independent of dated dispatch receipts.
+  // Never open another HTML document in the privileged app WebView.
+  let film=null;
+  function stopFilm(close=false){
+    if(!film)return;
+    film.pause();
+    if(close){
+      film.removeAttribute('src');film.load();film.remove();film=null;
+    }
+  }
+  function openGuideFilm(){
+    if(!active()||document.hidden||$('noticeInbox').hidden||!cfg.canInteract()||speaking||guide||cfg.audioBusy())return;
+    const card=$('routeVoiceBulletin'),info=$('guideFilmStatus');
+    if(!card)return;
+    if(film&&!film.paused){stopFilm();return;}
+    if(!film){
+      const clip=film=node('video');
+      clip.playsInline=true;clip.controls=true;clip.preload='none';clip.disablePictureInPicture=true;
+      clip.setAttribute('aria-label','정류장과 방면 음성 사용법 · 36초');
+      clip.style.cssText='display:block;max-height:60vh;width:100%;max-width:360px;margin:10px auto;background:#112d44;border-radius:10px;aspect-ratio:9/16';
+      clip.addEventListener('play',()=>{
+        if(clip!==film||!active()||document.hidden||!cfg.canInteract()||speaking||guide||cfg.audioBusy())clip.pause();
+        else info.textContent='';
+      });
+      clip.addEventListener('error',()=>{if(clip===film){info.textContent='영상 연결을 확인하세요. 소신 한마당의 BUS70 영상에서도 볼 수 있습니다.';stopFilm(true);}});
+      card.append(clip);
+      clip.src='https://sosin.win/media/route-voice.mp4';
+    }
+    const playing=film;
+    playing.scrollIntoView({block:'center'});
+    playing.play().catch(()=>{if(film===playing)info.textContent='정차 후 영상의 재생 버튼을 눌러 주세요.';});
+  }
+  function interrupt(){stopFilm();stopGuide();stopSpeech();}
   function playGuide(driverId,message,complete){
     if(!canGuide(driverId)||document.hidden||guide||speaking||cfg.audioBusy()||
        typeof complete!=='function'||typeof message!=='string'||!message.trim()||message.length>800)return false;
+    stopFilm();
     const requestId='GUIDE-'+Date.now()+'-'+(++guideSerial);
     const ticket=guide={requestId,driverId,epoch,complete,bridge:guideSession.bridge};
     ticket.timer=setTimeout(()=>finishGuide(ticket,'FAILED',true),20000);
@@ -51,7 +84,7 @@
       return false;
     }
   }
-  function reset(){epoch++;clearInterval(timer);timer=0;busy=false;items=[];lastSync=0;voice=false;preview=null;pending=null;managerData=null;attempts.clear();queued.clear();interaction=null;guideSession=null;interrupt();bindSpeaker('');for(const id of ['noticeItems','noticeManagerList','noticePreview'])$(id)?.replaceChildren();if($('noticeInbox'))$('noticeInbox').hidden=true;if($('noticeManagerPanel'))$('noticeManagerPanel').hidden=true;status('');refreshStrip();}
+  function reset(){stopFilm(true);epoch++;clearInterval(timer);timer=0;busy=false;items=[];lastSync=0;voice=false;preview=null;pending=null;managerData=null;attempts.clear();queued.clear();interaction=null;guideSession=null;interrupt();bindSpeaker('');for(const id of ['noticeItems','noticeManagerList','noticePreview'])$(id)?.replaceChildren();if($('noticeInbox'))$('noticeInbox').hidden=true;if($('noticeManagerPanel'))$('noticeManagerPanel').hidden=true;status('');refreshStrip();}
   function start(){reset();if(!active())return;bindSpeaker(session().driverId);$('noticeInbox').hidden=false;const e=epoch;setTimeout(()=>{if(e===epoch)poll();},1500);timer=setInterval(poll,45000);}
   async function receipt(ids,event){if(!ids.length||!active())return false;const e=epoch;try{const r=await request('noticeReceipt',{ids,event});if(e!==epoch)return false;if(!r.ok){if(r.error==='NOT_AVAILABLE'){ids.forEach(id=>queued.delete(event+'|'+id));items=items.filter(n=>!ids.includes(n.id));}else ids.forEach(id=>queued.set(event+'|'+id,{id,event}));status(r.message||'수신 기록을 저장하지 못했습니다.',true);renderInbox();return false;}ids.forEach(id=>queued.delete(event+'|'+id));const field={RECEIVED:'receivedAt',PLAYED:'playedAt',ACKNOWLEDGED:'acknowledgedAt'}[event];items.forEach(n=>{if(ids.includes(n.id)){n[field]=n[field]||new Date().toISOString();n.receivedAt=n.receivedAt||new Date().toISOString();}});renderInbox();return true;}catch(error){if(e===epoch){ids.forEach(id=>queued.set(event+'|'+id,{id,event}));status('수신 기록 저장 대기 · 연결 후 다시 확인하세요.',true);renderInbox();}return false;}}
   async function poll(){
@@ -78,7 +111,7 @@
   }
   function renderInbox(){
     if(!$('noticeItems'))return;const list=$('noticeItems');list.replaceChildren();
-    if(!items.length)list.append(node('p','새 공지·정비 회신이 없습니다.','hint'));
+    if(!items.length)list.append(node('p','추가 운행 공지·정비 회신이 없습니다.','hint'));
     for(const n of items.filter(current)){
       const card=node('article',undefined,'notice-message '+(n.priority==='URGENT'?'urgent':''));card.append(node('strong',(n.priority==='URGENT'?'긴급 · ':'')+n.title),node('p',n.message));
       card.append(node('small',(n.receivedAt?'수신 완료':'수신 기록 대기')+' · '+(n.playedAt?'음성 재생 완료':'음성 미재생')+' · '+(n.acknowledgedAt?'기사 확인 완료':'미확인')));
@@ -100,7 +133,7 @@
     if(!active()||document.hidden||!fresh()||!current(n)||speaking||!voice||cfg.audioBusy()||manual&&!cfg.canInteract())return false;
     const e=epoch,message=(n.kind==='MAINTENANCE_CALL'?'정비소 점검 안내입니다. ':n.kind==='MAINTENANCE'?'정비 회신입니다. ':'소장 공지입니다. ')+n.title+'. '+n.message;
     const requestId='PLAY-'+root.crypto.randomUUID();speaking={id:n.id,requestId,epoch:e,native:false};attempts.set(n.id,Date.now());
-    stopGuide();
+    stopFilm();stopGuide();
     if(root.Bus70Android?.speakOperationsNotice){speaking.native=true;root.Bus70Android.speakOperationsNotice(JSON.stringify({requestId,driverId:session().driverId,message:message.slice(0,800)}));}
     else if('speechSynthesis' in root&&typeof root.SpeechSynthesisUtterance==='function'){
       const speech=new root.SpeechSynthesisUtterance(message);speech.lang='ko-KR';speech.rate=.95;
@@ -110,6 +143,8 @@
   }
   function tryAutoVoice(){if(!voice||!fresh())return;const n=items.find(n=>n.priority==='URGENT'&&!n.playedAt&&!n.acknowledgedAt&&current(n)&&!attempts.has(n.id));if(n)play(n);}
   function tick(){
+    if(film&&(!active()||document.hidden||!cfg.canInteract()||cfg.audioBusy()||speaking||guide))stopFilm();
+    if($('routeFilmButton'))$('routeFilmButton').disabled=!active()||!cfg.canInteract();
     if(guide&&(!canGuide(guide.driverId)||document.hidden||cfg.audioBusy()))stopGuide();
     const allowed=cfg.canInteract()+'|'+fresh();if(interaction!==allowed){interaction=allowed;renderInbox();}refreshStrip();if(speaking&&(!active()||document.hidden||!fresh()||!items.some(n=>n.id===speaking.id&&current(n))))stopSpeech();tryAutoVoice();
   }
@@ -136,7 +171,17 @@
     });}
   function init(options){cfg=options;
     $('noticeManagerPanel').innerHTML=`<h2>기사 공지·수신 확인</h2><p id="noticeDate" class="hint"></p><p class="hint">로그인한 기사가 앱을 열었을 때 전달합니다. 긴급 공지는 음성을 켠 기사에게 짧게 안내합니다.</p><div class="manager-tools"><div><label for="noticeAudience">대상</label><select id="noticeAudience"><option value="ROUTE">노선 기사</option><option value="WORKING">당일 배차 기사 전체</option><option value="ALL">전체 기사</option><option value="DRIVER">개별 기사</option></select></div><div id="noticeRouteField"><label for="noticeRoute">노선</label><select id="noticeRoute"><option>5</option><option>23</option><option>70</option></select></div><div id="noticeDriverField" hidden><label for="noticeDriver">기사·배차 차량</label><select id="noticeDriver"></select></div><div><label for="noticePriority">안내 방식</label><select id="noticePriority"><option value="NORMAL">일반 · 화면 안내</option><option value="URGENT">긴급 · 짧은 음성</option></select></div><div><label for="noticeMinutes">유효시간 · 운행일 종료 03:30 이내</label><select id="noticeMinutes"><option value="60">1시간</option><option value="180">3시간</option><option value="720">12시간</option><option value="1440">24시간</option></select></div></div><label for="noticeTitle">제목</label><input id="noticeTitle" maxlength="60" placeholder="예: 우회 운행 안내"><label for="noticeMessage">내용</label><textarea id="noticeMessage" rows="4" maxlength="500"></textarea><button id="noticeCheck" type="button" class="secondary">대상·내용 미리보기</button><div id="noticePreview"></div><label class="notice-confirm"><input id="noticeConfirm" type="checkbox">대상과 내용을 확인했습니다.</label><button id="noticePublish" type="button" disabled>공지 보내기</button><p id="noticeManagerStatus" role="status"></p><hr><button id="noticeManagerRefresh" type="button" class="secondary">수신 현황 새로고침</button><div id="noticeManagerList"></div>`;
-    $('noticeInbox').innerHTML=`<h2>공지·정비 회신</h2><p class="hint">운행 중에는 조작하지 마세요. 상세 확인·음성 설정은 안전하게 정차한 뒤 이용하세요.</p><div class="inline-actions"><button id="noticeRefresh" type="button" class="secondary">새로고침</button><button id="noticeVoice" type="button" class="secondary">공지 음성 켜기</button></div><p id="noticeStatus" role="status"></p><div id="noticeItems"></div>`;
+    $('noticeInbox').innerHTML=`<h2>공지·정비 회신</h2><p class="hint">운행 중에는 조작하지 마세요. 상세 확인·음성 설정은 안전하게 정차한 뒤 이용하세요.</p><div class="inline-actions"><button id="noticeRefresh" type="button" class="secondary">새로고침</button><button id="noticeVoice" type="button" class="secondary">공지 음성 켜기</button></div><p id="noticeStatus" role="status"></p><div id="noticeItems"></div>
+      <article id="routeVoiceBulletin" class="notice-message">
+        <strong>기능 공지 · 정류장과 방면 음성 안내</strong>
+        <p>5·23·70·70-2번 승인 기사님은 정류장 목록 위에서 ‘정류장 음성 켜기’를 선택하면 다음 정차지를 들을 수 있습니다.</p>
+        <p>70번 양성기사님과 새 노선에 처음 투입되는 기사님은 ‘방면 음성 켜기’로 진행 방향과 회차 후 방면을 확인하세요. 두 안내는 각각 켜거나 함께 쓸 수 있습니다.</p>
+        <p>정차 중 오늘 배차를 확인하세요. 알림·음성에서 ‘음성 안내’와 ‘운행 알림 사용’을 체크하고 ‘알림 설정 저장’을 누르세요.</p>
+        <p>운행 화면이 열려 있고 위치가 확인될 때 안내합니다. 배차 변경 시 다시 선택하세요. 교차로 좌우회전은 안내하지 않습니다.</p>
+        <button type="button" id="routeFilmButton" class="secondary">정차 중 사용법 영상 보기 · 36초</button>
+        <small id="guideFilmStatus" role="status"></small>
+      </article>`;
+    $('routeFilmButton')?.addEventListener('click',openGuideFilm);
     for(const id of ['noticeAudience','noticeRoute','noticeDriver','noticePriority','noticeMinutes','noticeTitle','noticeMessage'])$(id).addEventListener('input',invalidate);
     $('noticeConfirm').addEventListener('change',()=>{$('noticePublish').disabled=!preview||!$('noticeConfirm').checked;});
     $('noticeCheck').addEventListener('click',async()=>{const body=form(),e=epoch;invalidate();try{const r=await request('noticePreview',body);if(e!==epoch||JSON.stringify(body)!==JSON.stringify(form()))return;if(!r.ok){managerStatus(r.message,true);return;}preview={...body,revision:r.revision};$('noticePreview').append(node('strong',r.targets.length+'명 대상 · '+body.title),node('p',body.message),node('p',r.targets.map(t=>t.name).join(', ')));managerStatus('대상과 내용을 확인한 뒤 보내세요.');}catch(error){if(e===epoch)managerStatus('미리보기 통신에 실패했습니다.',true);}});
@@ -146,5 +191,5 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();else if(active())poll();});invalidate();
   }
   root.Bus70Notices={init,start,reset,open,poll,tick,refreshStrip,renderInbox,interrupt,
-    canGuide,playGuide,stopGuide,guideBusy:()=>Boolean(speaking)};
+    canGuide,playGuide,stopGuide,openGuideFilm,guideBusy:()=>Boolean(speaking||(film&&!film.paused))};
 })(typeof window==='object'?window:globalThis);
