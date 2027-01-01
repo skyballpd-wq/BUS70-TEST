@@ -3506,9 +3506,11 @@
         Date.now()<nativeTest.at||Date.now()-nativeTest.at>30000)return;
     try{
       const event=typeof payload==='string'?JSON.parse(payload):payload;
-      globalThis.pilotDevices?.voice(event.state);globalThis.driverReadiness?.voice(event.state);
+      if(!nativeTest.finished){
+        globalThis.pilotDevices?.voice(event.state);globalThis.driverReadiness?.voice(event.state);
+        if(['completed','failed'].includes(event.state))nativeTest.finished=true;
+      }
       voiceTestStatus=voiceTestLabel(event);renderVoiceTestStatus();
-      if(['completed','failed'].includes(event.state))nativeTest=null;
     }catch(ignore){}
   };
   async function testRoadSafetyAudio(){
