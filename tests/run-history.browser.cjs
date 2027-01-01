@@ -15,7 +15,17 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    apiPost=async body=>{window.historyRequests.push(body);return body.from==='2000-01-08'?{ok:true,logs:plans.slice(0,3).map(v=>({...v,actualStart:v.date+' 07:01:00',actualTurn:v.date+' 08:01:00',actualEnd:v.date+' 09:01:00'})),plannedTrips:plans,planCoverage:{complete:true}}:{ok:true,logs:[],plannedTrips:[],planCoverage:{complete:true}};};
    toggleDriverWorkMenu('LOG');
   });
-  await page.waitForSelector('.run-log-count');assert.match(await page.locator('.run-log-count').innerText(),/조회 6탕 · 완료 3 · 시각 미기록 3/);
+  assert.equal(await page.locator('#personalRecords').isHidden(),true);
+  assert.equal(await page.evaluate(()=>window.historyRequests.length),0);
+  await page.evaluate(()=>{
+   resetDriverWorkMenu();
+   verifiedHistoryToken=authToken;verifiedHistoryId=currentDriverId;
+   toggleDriverWorkMenu('LOG');
+  });
+  await page.waitForSelector('.run-log-count');
+  assert.ok(await page.locator('#personalRecords').isVisible());
+  assert.equal(await page.locator('[data-history-date]').inputValue(),'2000-01-08');
+ assert.match(await page.locator('.run-log-count').innerText(),/조회 6탕 · 완료 3 · 시각 미기록 3/);
   assert.equal(await page.locator('.run-log-row').count(),6);assert.equal(await page.locator('.run-log-row[open]').count(),0);
   assert.match(await page.locator('.run-log-row').first().innerText(),/7탕/);assert.equal(await page.locator('.run-log-head span').filter({hasText:'기록 없음'}).count(),3);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'no mobile horizontal overflow');

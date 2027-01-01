@@ -1973,7 +1973,7 @@
   const DRIVER_MENU_TARGETS = {ALERT:"alertSettings",LOG:"runLogPanel",REPORT:"centerPanel",ACCIDENT:"centerPanel",EMERGENCY:"driverEmergencyPanel"};
 
   function resetDriverWorkMenu() {
-    clearPersonalRecords();
+    if(document.getElementById("runLogPanel"))clearPersonalRecords();
     globalThis.driverReadiness?.reset();
     document.body.classList.remove("driver-sheet-open");
     document.querySelectorAll(".driver-detail-screen").forEach(node=>node.classList.remove("driver-detail-screen"));
