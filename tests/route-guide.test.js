@@ -119,3 +119,97 @@ test('a reassignment, a same-time conflicting observation or an unsuccessful cal
   guide.update(doc,d,122000,'one',speak);
   assert.equal(spoken.length,0);
 });
+
+
+function guideSources(){
+  const {d,stops}=mock(),now=200000,requestScope='mock-current';
+  const binding={ready:true,dispatchId:'mock-plan',vehicleId:'mock-own'};
+  function report(order,age=0){
+    const point=stops[order-1];
+    return {available:true,source:'GBIS',fetchedAt:now-age,stateCd:2,
+      stationSeq:order,stationId:point.externalStopId,stationName:point.name};
+  }
+  d.officialBus=report(2,15000);
+  const row={own:true,vehicleId:binding.vehicleId,route:d.route,date:d.date,stateCd:2,
+    matchedStopOrder:3,source:'GYEONGGI_BUS_LOCATION_V2',positionBasis:'PROVIDER_STOP_REFERENCE',fetchedAt:now};
+  const ref={...report(3),source:row.source,dispatchId:binding.dispatchId,vehicleId:binding.vehicleId,
+    status:'AGREE',date:d.date,stopName:stops[2].name,fleet:[row]};
+  const fleet={requestScope,route:d.route,date:d.date,crossCheck:ref};
+  return {d,now,binding,ref,row,fleet,report,pick:()=>guide.selectBus(d,fleet,binding,requestScope,now)};
+}
+
+test('guide uses freshest bound GBIS occurrence without changing query time or sharing roster fields',()=>{
+  const {pick,report,d,now,ref,row}=guideSources();
+  assert.deepEqual(pick(),{bus:report(3),conflict:false});
+  assert.equal(pick().bus.fetchedAt,now);
+  ref.fetchedAt=row.fetchedAt=now-6000;
+  d.officialBus=report(4);
+  assert.deepEqual(pick().bus,report(4));
+  d.personalShared=true;
+  assert.equal(pick().bus,null);
+  d.personalBus=report(1,20000);
+  ref.status='DIFFERENT';
+  assert.deepEqual(pick(),{bus:report(1,20000),conflict:false});
+});
+
+test('unrelated, old and unavailable fleet rows never replace the scheduled observation',()=>{
+  for (const change of [x=>x.fleet.requestScope='previous',x=>x.fleet.route='702',
+    x=>x.fleet.date='2030-01-02',x=>x.fleet.error='timeout',x=>x.fleet.managerView=true,
+    x=>x.ref.retained=true,x=>x.ref.available=false,x=>x.ref.error='pending',x=>x.ref.fetchedAt=x.now-60001]){
+    const x=guideSources();change(x);assert.deepEqual(x.pick(),{bus:x.d.officialBus,conflict:false});
+  }
+  const x=guideSources();x.d.officialBus.fetchedAt=x.now-90001;x.fleet.crossCheck=null;
+  assert.equal(x.pick().bus,null);
+});
+
+test('current contradictory or malformed reports suppress guidance rather than guessing a direction',()=>{
+  for(const change of [x=>x.ref.stationId='different',x=>x.ref.status='DIFFERENT',
+    x=>x.ref.dispatchId='other',x=>x.ref.vehicleId='other',x=>x.ref.fetchedAt++,
+    x=>x.ref.stopName='가상다른역',x=>x.ref.stationSeq='3',x=>x.ref.source='GPS',
+    x=>x.row.matchedStopOrder=4,x=>x.ref.fleet.push({...x.row}),
+    x=>x.d.officialBus=x.report(4,3000),x=>x.d.officialBus=x.report(2),
+    x=>x.d.officialBus.stationId='other',x=>x.d.officialBus.stateCd=3]){
+    const x=guideSources();change(x);assert.deepEqual(x.pick(),{bus:null,conflict:true});
+  }
+});
+
+test('station and direction are independent, with a single return announcement on pivot departure',()=>{
+  for(const flags of [{stops:true,direction:true},{stops:true,direction:false},{stops:false,direction:true}]){
+    const {d,stops,show,doc,speak,spoken}=mock();show();
+    const feed=(i,code=2)=>{
+      const s=stops[i-1],t=(d.officialBus?.fetchedAt||100000)+7000;
+      d.officialBus={stationSeq:i,stationId:s.externalStopId,stateCd:code,available:true,source:'GBIS',fetchedAt:t};
+      guide.update(doc,d,t,'one',speak,flags);
+    };
+    feed(1);feed(2);feed(2);feed(3);feed(4,1);
+    assert.equal(spoken.length,flags.stops?2:1);
+    assert.equal(spoken[0].includes('가상회차 방면'),flags.direction);
+    assert.equal(spoken[0].includes('다음 정류장'),flags.stops);
+    feed(4);feed(4);feed(5);
+    assert.equal(spoken.filter(x=>x.includes('회차 후 가상차고지 방면')).length,flags.direction?1:0);
+    assert.equal(spoken.some(x=>x.includes('출구 에이')),flags.stops);
+    assert.equal(spoken.some(x=>x.includes('교차로')),false);
+  }
+});
+
+test('live GPS progress uses the verified occurrence on short courses and rejects stale or unbound fixes',()=>{
+  function run(modify){
+    const {d,stops,doc,show,speak,spoken}=mock();show();
+    const path={stops:stops.slice(1).map(s=>({...s,provider:'GYEONGGI_BUS_ROUTE_V2'}))};
+    for(const j of [0,1,2]){
+      const t=100000+j*7000;
+      const nav={configured:true,matchSource:'GPS',path,matchedIndex:0,nearestDistanceM:10,trip:1,
+        fraction:.2+j*.12,matchedMeters:50+j*35,timestamp:t,returnConfirmed:false};
+      const gps={nav,position:{timestamp:t,coords:{accuracy:8,speed:5}},trip:1,date:d.date};
+      modify?.(gps,d);
+      guide.update(doc,d,t,'live',speak,{gps,direction:true,stops:true});
+    }
+    return spoken;
+  }
+  const m=run();assert.equal(m.length,1);assert.match(m[0],/가상회차 방면.*가상역2번출구/);
+  for(const edit of [g=>g.nav.retained=true,g=>g.nav.waiting=true,g=>g.nav.trip=2,g=>g.nav.timestamp-=60000,
+    g=>g.nav.path.stops[0].externalStopId='foreign',g=>g.position.coords.accuracy=40,
+    g=>g.position.coords.speed=0,g=>g.nav.returnConfirmed=true,(g,d)=>d.personalShared=true,
+    (g,d)=>d.officialBus={stationSeq:4,stationId:d.guide42.stops[3].externalStopId,stateCd:2,available:true,
+      source:'GBIS',fetchedAt:g.nav.timestamp}])assert.deepEqual(run(edit),[]);
+});

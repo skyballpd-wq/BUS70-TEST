@@ -8,8 +8,51 @@
   const status=(message,error=false)=>{const n=$('noticeStatus');if(n){n.textContent=message;n.classList.toggle('error',error);}};
   async function request(operation,body={}){return cfg.api({action:'managerAccountUpsert',operation,token:session().token,...body});}
   function stopSpeech(){if(!speaking)return;const s=speaking;speaking=null;if(s.native)root.Bus70Android?.stopOperationsNotice?.();else root.speechSynthesis?.cancel();}
-  function reset(){epoch++;clearInterval(timer);timer=0;busy=false;items=[];lastSync=0;voice=false;preview=null;pending=null;managerData=null;attempts.clear();queued.clear();interaction=null;stopSpeech();root.Bus70Android?.setOperationsNoticeSession?.('');for(const id of ['noticeItems','noticeManagerList','noticePreview'])$(id)?.replaceChildren();if($('noticeInbox'))$('noticeInbox').hidden=true;if($('noticeManagerPanel'))$('noticeManagerPanel').hidden=true;status('');refreshStrip();}
-  function start(){reset();if(!active())return;root.Bus70Android?.setOperationsNoticeSession?.(session().driverId);$('noticeInbox').hidden=false;const e=epoch;setTimeout(()=>{if(e===epoch)poll();},1500);timer=setInterval(poll,45000);}
+  // The foreground Android speaker is shared. Guide requests never enter the
+  // inbox, poll retry queue or delivery/played receipt flow.
+  let guideSession=null,guide=null,guideSerial=0;
+  function bindSpeaker(owner){
+    guideSession=null;
+    const bridge=root.Bus70Android;
+    if(typeof bridge?.setOperationsNoticeSession!=='function')return;
+    try{
+      bridge.setOperationsNoticeSession(owner);
+      if(owner)guideSession={owner,token:session().token,bridge};
+    }catch(ignore){}
+  }
+  function canGuide(driverId){
+    const s=session(),b=root.Bus70Android;
+    return Boolean(guideSession&&guideSession.bridge===b&&guideSession.owner===driverId&&
+      !s.role&&s.driverId===driverId&&s.token&&s.token===guideSession.token&&
+      typeof b.setOperationsNoticeSession==='function'&&typeof b.speakOperationsNotice==='function'&&
+      typeof b.stopOperationsNotice==='function');
+  }
+  function finishGuide(ticket,state,cancel=false){
+    if(!ticket||ticket!==guide)return;
+    guide=null;
+    clearTimeout(ticket.timer);
+    if(cancel)try{ticket.bridge.stopOperationsNotice();}catch(ignore){}
+    if(ticket.epoch!==epoch||!canGuide(ticket.driverId)||document.hidden)state='INTERRUPTED';
+    try{ticket.complete(state);}catch(ignore){}
+  }
+  function stopGuide(){finishGuide(guide,'INTERRUPTED',true);}
+  function interrupt(){stopGuide();stopSpeech();}
+  function playGuide(driverId,message,complete){
+    if(!canGuide(driverId)||document.hidden||guide||speaking||cfg.audioBusy()||
+       typeof complete!=='function'||typeof message!=='string'||!message.trim()||message.length>800)return false;
+    const requestId='GUIDE-'+Date.now()+'-'+(++guideSerial);
+    const ticket=guide={requestId,driverId,epoch,complete,bridge:guideSession.bridge};
+    ticket.timer=setTimeout(()=>finishGuide(ticket,'FAILED',true),20000);
+    try{
+      ticket.bridge.speakOperationsNotice(JSON.stringify({requestId,driverId,message}));
+      return true;
+    }catch(ignore){
+      if(ticket===guide){guide=null;clearTimeout(ticket.timer);}
+      return false;
+    }
+  }
+  function reset(){epoch++;clearInterval(timer);timer=0;busy=false;items=[];lastSync=0;voice=false;preview=null;pending=null;managerData=null;attempts.clear();queued.clear();interaction=null;guideSession=null;interrupt();bindSpeaker('');for(const id of ['noticeItems','noticeManagerList','noticePreview'])$(id)?.replaceChildren();if($('noticeInbox'))$('noticeInbox').hidden=true;if($('noticeManagerPanel'))$('noticeManagerPanel').hidden=true;status('');refreshStrip();}
+  function start(){reset();if(!active())return;bindSpeaker(session().driverId);$('noticeInbox').hidden=false;const e=epoch;setTimeout(()=>{if(e===epoch)poll();},1500);timer=setInterval(poll,45000);}
   async function receipt(ids,event){if(!ids.length||!active())return false;const e=epoch;try{const r=await request('noticeReceipt',{ids,event});if(e!==epoch)return false;if(!r.ok){if(r.error==='NOT_AVAILABLE'){ids.forEach(id=>queued.delete(event+'|'+id));items=items.filter(n=>!ids.includes(n.id));}else ids.forEach(id=>queued.set(event+'|'+id,{id,event}));status(r.message||'수신 기록을 저장하지 못했습니다.',true);renderInbox();return false;}ids.forEach(id=>queued.delete(event+'|'+id));const field={RECEIVED:'receivedAt',PLAYED:'playedAt',ACKNOWLEDGED:'acknowledgedAt'}[event];items.forEach(n=>{if(ids.includes(n.id)){n[field]=n[field]||new Date().toISOString();n.receivedAt=n.receivedAt||new Date().toISOString();}});renderInbox();return true;}catch(error){if(e===epoch){ids.forEach(id=>queued.set(event+'|'+id,{id,event}));status('수신 기록 저장 대기 · 연결 후 다시 확인하세요.',true);renderInbox();}return false;}}
   async function poll(){
     if(!active()||document.hidden||busy)return;const e=epoch;busy=true;
@@ -45,11 +88,19 @@
     $('noticeVoice').textContent=voice?'공지 음성 끄기':'공지 음성 켜기';$('noticeVoice').disabled=!cfg.canInteract();refreshStrip();
   }
   function completeSpeech(requestId,done){const s=speaking;if(!s||s.requestId!==requestId)return;const id=s.id;speaking=null;if(s.epoch!==epoch||!active()||document.hidden)return;if(done&&items.some(n=>n.id===id&&current(n)))receipt([id],'PLAYED');else status('음성 재생을 완료하지 못했습니다. 정차 후 내용을 확인하세요.',true);}
-  root.bus70OperationsNoticeResult=function(raw){try{const r=typeof raw==='string'?JSON.parse(raw):raw;if(r.state==='DONE'||r.state==='FAILED')completeSpeech(r.requestId,r.state==='DONE');}catch(ignore){}};
+  root.bus70OperationsNoticeResult=function(raw){
+    try{
+      const r=typeof raw==='string'?JSON.parse(raw):raw;
+      if(r.state!=='DONE'&&r.state!=='FAILED')return;
+      if(guide&&r.requestId===guide.requestId)finishGuide(guide,r.state);
+      else completeSpeech(r.requestId,r.state==='DONE');
+    }catch(ignore){}
+  };
   function play(n,manual=false){
     if(!active()||document.hidden||!fresh()||!current(n)||speaking||!voice||cfg.audioBusy()||manual&&!cfg.canInteract())return false;
     const e=epoch,message=(n.kind==='MAINTENANCE_CALL'?'정비소 점검 안내입니다. ':n.kind==='MAINTENANCE'?'정비 회신입니다. ':'소장 공지입니다. ')+n.title+'. '+n.message;
     const requestId='PLAY-'+root.crypto.randomUUID();speaking={id:n.id,requestId,epoch:e,native:false};attempts.set(n.id,Date.now());
+    stopGuide();
     if(root.Bus70Android?.speakOperationsNotice){speaking.native=true;root.Bus70Android.speakOperationsNotice(JSON.stringify({requestId,driverId:session().driverId,message:message.slice(0,800)}));}
     else if('speechSynthesis' in root&&typeof root.SpeechSynthesisUtterance==='function'){
       const speech=new root.SpeechSynthesisUtterance(message);speech.lang='ko-KR';speech.rate=.95;
@@ -58,7 +109,10 @@
     setTimeout(()=>{if(speaking?.requestId===requestId&&speaking.epoch===e){stopSpeech();status('음성 완료 확인이 없어 재생 완료로 기록하지 않았습니다.',true);}},90000);return true;
   }
   function tryAutoVoice(){if(!voice||!fresh())return;const n=items.find(n=>n.priority==='URGENT'&&!n.playedAt&&!n.acknowledgedAt&&current(n)&&!attempts.has(n.id));if(n)play(n);}
-  function tick(){const allowed=cfg.canInteract()+'|'+fresh();if(interaction!==allowed){interaction=allowed;renderInbox();}refreshStrip();if(speaking&&(!active()||document.hidden||!fresh()||!items.some(n=>n.id===speaking.id&&current(n))))stopSpeech();tryAutoVoice();}
+  function tick(){
+    if(guide&&(!canGuide(guide.driverId)||document.hidden||cfg.audioBusy()))stopGuide();
+    const allowed=cfg.canInteract()+'|'+fresh();if(interaction!==allowed){interaction=allowed;renderInbox();}refreshStrip();if(speaking&&(!active()||document.hidden||!fresh()||!items.some(n=>n.id===speaking.id&&current(n))))stopSpeech();tryAutoVoice();
+  }
   function form(){return {date:managerData?.date||'',audience:$('noticeAudience').value,route:$('noticeRoute').value,driverId:$('noticeDriver').value,title:$('noticeTitle').value.trim(),message:$('noticeMessage').value.trim(),priority:$('noticePriority').value,minutes:Number($('noticeMinutes').value)};}
   function invalidate(){preview=null;pending=null;$('noticePreview').replaceChildren();$('noticeConfirm').checked=false;$('noticePublish').disabled=true;const a=$('noticeAudience').value;$('noticeRouteField').hidden=a!=='ROUTE';$('noticeDriverField').hidden=a!=='DRIVER';$('noticeMessage').maxLength=$('noticePriority').value==='URGENT'?140:500;}
   function managerStatus(text,error=false){const n=$('noticeManagerStatus');n.textContent=text;n.classList.toggle('error',error);}
@@ -89,7 +143,8 @@
     $('noticePublish').addEventListener('click',async()=>{if(!preview||!$('noticeConfirm').checked)return;const e=epoch;pending=pending||{...preview,confirmed:true,requestId:'NOTICE-'+root.crypto.randomUUID()};$('noticePublish').disabled=true;try{const r=await request('noticePublish',pending);if(e!==epoch)return;managerStatus(r.message,!r.ok);if(r.ok){pending=null;$('noticeTitle').value='';$('noticeMessage').value='';await open();}else if(r.error==='AUDIENCE_CHANGED')invalidate();}catch(error){if(e===epoch)managerStatus('저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 눌러 확인할 수 있습니다.',true);}finally{if(e===epoch)$('noticePublish').disabled=!preview||!$('noticeConfirm').checked;}});
     $('noticeManagerRefresh').addEventListener('click',open);$('noticeRefresh').addEventListener('click',poll);
     $('noticeVoice').addEventListener('click',()=>{if(!cfg.canInteract())return;voice=!voice;if(!voice)stopSpeech();status(voice?'공지 음성 켜짐 · 긴급 공지만 자동 안내합니다.':'공지 음성을 껐습니다.');renderInbox();if(voice){const n=items.find(n=>n.priority==='URGENT'&&!n.playedAt&&!n.acknowledgedAt);if(n)play(n,true);}});
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech();else if(active())poll();});invalidate();
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();else if(active())poll();});invalidate();
   }
-  root.Bus70Notices={init,start,reset,open,poll,tick,refreshStrip,renderInbox,interrupt:stopSpeech};
+  root.Bus70Notices={init,start,reset,open,poll,tick,refreshStrip,renderInbox,interrupt,
+    canGuide,playGuide,stopGuide,guideBusy:()=>Boolean(speaking)};
 })(typeof window==='object'?window:globalThis);

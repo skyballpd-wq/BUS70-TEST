@@ -59,12 +59,16 @@ const {chromium,webkit}=require('playwright');
       };
       fixture(true);
     });
-    const speech=()=>page.evaluate(()=>spoken);
+    const speech=()=>page.evaluate(()=>spoken.filter(m=>!m.endsWith('안내를 켰습니다.')));
     const fix=async n=>{await page.clock.fastForward(6000);await page.evaluate(n=>fix(n),n);};
     const btn=page.locator('#routeVoiceToggle');
     assert.equal(await btn.getAttribute('aria-pressed'),'false');
+    assert.equal(await btn.isEnabled(),false);
+    await page.evaluate(()=>{verifiedHistoryToken=authToken;verifiedHistoryId=currentDriverId;refreshRouteGuide();});
+    assert.equal(await btn.isEnabled(),true);
     await fix(1);await fix(2);assert.deepEqual(await speech(),[]);
-    await btn.click();await fix(2);await fix(3);
+    await btn.click();assert.deepEqual(await page.evaluate(()=>spoken),['정류장 안내를 켰습니다.']);
+    await fix(2);await fix(3);
     assert.match((await speech())[0],/가상정류장4/);
     await page.locator('.route-guide summary').first().click();
     await page.evaluate(()=>renderSchedule(false));
@@ -93,6 +97,44 @@ const {chromium,webkit}=require('playwright');
     assert.equal(await btn.isVisible(),false);
     await page.evaluate(()=>{document.getElementById('workDate').value='2030-01-01';fixture(true);});
     assert.equal(await btn.getAttribute('aria-pressed'),'false');
+    // Simulate an Android WebView with no browser speech API.
+    await page.evaluate(()=>{
+      Object.defineProperty(window,'speechSynthesis',{configurable:true,value:undefined});
+      Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:undefined});
+      window.nativeLines=[];window.nativeStops=0;
+      window.Bus70Android={
+        setOperationsNoticeSession(id){window.voiceOwner=id;},
+        stopOperationsNotice(){nativeStops++;},
+        speakOperationsNotice(data){nativeLines.push(JSON.parse(data));}
+      };
+      Bus70Notices.start();
+      fixture(false);
+    });
+    const direction=page.locator('#routeDirectionToggle');
+    const messages=()=>page.evaluate(()=>nativeLines.map(x=>x.message));
+    const finish=()=>page.evaluate(()=>bus70OperationsNoticeResult({requestId:nativeLines.at(-1).requestId,state:'DONE'}));
+    assert.equal(await btn.isEnabled(),true);
+    assert.equal(await direction.isEnabled(),true);
+    await direction.click();assert.deepEqual(await messages(),['방면 안내를 켰습니다.']);await finish();
+    assert.equal(await btn.getAttribute('aria-pressed'),'false');
+    await fix(1);await fix(2);
+    assert.equal((await messages()).at(-1),'가상회차 방면입니다.');await finish();
+    await btn.click();await finish();
+    await fix(3);
+    assert.match((await messages()).at(-1),/가상회차 방면.*가상정류장4/);
+    await finish();await fix(4);await finish();await fix(5);
+    assert.match((await messages()).at(-1),/회차 후 가상종점 방면.*가상정류장7/);
+    assert.equal(await page.evaluate(()=>nativeLines.every(x=>x.driverId===voiceOwner&&x.requestId.startsWith('GUIDE-'))),true);
+    await page.evaluate(()=>{lastSchedule.dispatch.dispatchId='mock-replacement';renderSchedule(false);});
+    assert.equal(await page.evaluate(()=>nativeStops),1);
+    assert.equal(await direction.getAttribute('aria-pressed'),'false');
+    assert.equal(await btn.getAttribute('aria-pressed'),'false');
+    await finish();
+    await page.evaluate(()=>{driverAlertSettings.voice=false;refreshRouteGuide();});
+    assert.equal(await btn.isEnabled(),false);
+    await page.evaluate(()=>{driverAlertSettings.voice=true;refreshRouteGuide();});
+    assert.equal(await btn.isEnabled(),true);
+    await page.evaluate(()=>{Bus70Notices.reset();delete window.Bus70Android;});
     await page.evaluate(()=>{window.BusRouteGuide=undefined;fixture(true);updateDriverLiveDashboard();});
     assert.equal(await btn.count(),0);assert.equal(await page.locator('.bf-own').count(),1);
     await page.evaluate(()=>showLoginScreen());
