@@ -48,6 +48,27 @@ public class MascotWidgetTest {
         getInstrumentation().waitForIdleSync();
         int stopped=flipper[0].getDisplayedChild();Thread.sleep(360);assertEquals(stopped,flipper[0].getDisplayedChild());
     }
+    @Test public void testLauncherAndNotificationAreSeparated() {
+        assertFalse(MascotPin.launcherIntent(null));
+        assertFalse(MascotPin.launcherIntent(new Intent(Intent.ACTION_VIEW)));
+        assertFalse(MascotPin.launcherIntent(new Intent(Intent.ACTION_MAIN)));
+        assertTrue(MascotPin.launcherIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)));
+    }
+    @Test public void testBothIconsAndCompactWidget() {
+        android.content.Context app=getInstrumentation().getTargetContext();
+        assertTrue(app.getDrawable(R.mipmap.ic_launcher) instanceof android.graphics.drawable.AdaptiveIconDrawable);
+        assertTrue(app.getDrawable(R.mipmap.ic_launcher_round) instanceof android.graphics.drawable.AdaptiveIconDrawable);
+        android.content.res.XmlResourceParser info=app.getResources().getXml(R.xml.mascot_widget_info);
+        try {
+            int event;
+            do { event=info.next(); } while(event!=org.xmlpull.v1.XmlPullParser.START_TAG && event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT);
+            String ns="http://schemas.android.com/apk/res/android";
+            assertEquals(1,info.getAttributeIntValue(ns,"targetCellWidth",-1));
+            assertEquals(1,info.getAttributeIntValue(ns,"targetCellHeight",-1));
+            assertEquals(0,info.getAttributeIntValue(ns,"updatePeriodMillis",-1));
+        } catch (Exception e) { throw new AssertionError(e); }
+        finally { info.close(); }
+    }
     @Test public void testAlphaAndReducedMotionFallback(){
         android.content.Context context=getInstrumentation().getTargetContext();
         Bitmap face=BitmapFactory.decodeResource(context.getResources(),R.drawable.mascot_0);

@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -21,6 +22,19 @@ import java.util.Map;
 /** A transparent home-screen character, rendered entirely by the widget host.
  * ViewFlipper owns visible-window playback; no timer service, wakelock or network. */
 public class MascotWidget extends AppWidgetProvider {
+    @Override public void onReceive(Context context, Intent intent) {
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            // Keep the provider, IDs, size and host placement. Never prompt from a receiver.
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            if (manager != null) {
+                int[] ids = manager.getAppWidgetIds(new ComponentName(context, MascotWidget.class));
+                if (ids != null && ids.length != 0) onUpdate(context, manager, ids);
+            }
+            return;
+        }
+        super.onReceive(context, intent);
+    }
+    @Override public void onEnabled(Context context) { MascotPin.handled(context); }
     @Override public void onUpdate(Context context,AppWidgetManager manager,int[] ids){
         RemoteViews views=createViews(context,ValueAnimator.areAnimatorsEnabled());
         manager.updateAppWidget(ids,views);
@@ -58,7 +72,10 @@ public class MascotWidget extends AppWidgetProvider {
         Bitmap frame=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(frame);canvas.translate(size*.5f,size*(.55f-pose.lift));
         canvas.rotate(pose.rotation);canvas.scale(pose.scaleX,pose.scaleY);
-        float half=size*.31f;
+        // Fill one home cell while keeping the corners within the transparent frame.
+        double angle = Math.toRadians(pose.rotation);
+        double span = Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle));
+        float half = size * (float)Math.min(.40, Math.min(.44, .54 - pose.lift) / span);
         canvas.drawBitmap(face,new Rect(0,0,face.getWidth(),face.getHeight()),new RectF(-half,-half,half,half),new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
         return frame;
     }

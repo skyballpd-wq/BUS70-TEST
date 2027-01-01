@@ -1,3 +1,10 @@
+## 2027-01-01 · Android 106 · green bus home widget
+
+- Keep the original green character and native widget provider. Existing widgets refresh on package replacement. New placements request one cell, with host-dependent sizing and animation.
+- First direct foreground launch on a compatible launcher requests placement once if absent. The launcher handles consent. Declining or later removing the widget does not re-prompt. Long press Home and choose Widgets to add it manually.
+- Skip automatic prompts during active recording and reduced motion. No new permission, timer, network call, driver or account data. Standard adaptive launcher icons use mint artwork behind the bus. Continuous animation belongs to the widget.
+- Release checks include signing continuity, version, private delivery and an Android device test of launcher placement. Automated rendering checks alone do not establish physical phone behavior.
+
 ## 2027-01-01 · BUS70 login greeting · web 89.45, newyear-r1
 
 - The sign-in view welcomes visitors for January 1–7 in Korea. The card is inside the logged-out section, stays out of the dashboard, and expires at 00:00 KST on January 8. It uses local artwork, no user information, tracking or external messages.

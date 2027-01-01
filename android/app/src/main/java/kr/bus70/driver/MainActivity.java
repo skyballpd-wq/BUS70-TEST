@@ -22,6 +22,15 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final int PERMISSIONS=70, RINGTONE=71, LOCATION_PERMISSIONS=72;
     private WebView web;
+    private boolean checkedHomeWidget;
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused || checkedHomeWidget || web == null) return;
+        checkedHomeWidget = true;
+        web.post(() -> {
+            if (!startLocationAfterPermission) MascotPin.offer(this);
+        });
+    }
     private byte[] workbookBytes;
     private static final int SAVE_WORKBOOK=78;
     private AccidentPhotoChooser photoChooser;
