@@ -3635,6 +3635,8 @@
       d.date!==document.getElementById("workDate").value||d.dispatch.date!==d.date||
       (d.dispatch.route&&d.dispatch.route!==d.route)||(d.vehicle.route&&d.vehicle.route!==d.route))return "";
     const b=driverAssignmentBinding(d);
+    if(!d.personalShared&&((d.dispatch.vehicleId&&String(d.dispatch.vehicleId)!==b.vehicleId)||
+       (d.dispatch.driverId&&d.dispatch.driverId!==currentDriverId)))return "";
     if(d.personalShared?!globalThis.BusFieldSources?.valid(d,currentDriverId,d.date):
        (!b.ready||d.dispatch.predicted||(d.dispatch.status!=="확정"&&d.dispatchSource!=="CONFIRMED_ROUTE_DB")))return "";
     return JSON.stringify([currentDriverId,d.date,d.route,d.dispatch.shift,b.sequence,b.dispatchId,b.vehicleId,

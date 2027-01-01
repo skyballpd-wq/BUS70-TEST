@@ -191,7 +191,7 @@
   }
   function announce(state,point,next,p,date,options,speak) {
     const back=point.order>=p.turn.order;
-    const useStop=options.stops!==false && !skipped(point) && next.order>state.spoken;
+    const useStop=options.stops!==false && !skipped(next) && next.order>state.spoken;
     const useDirection=options.direction && (state.lastLeg!==back || useStop ||
       point.order-state.lastDirection>=5);
     if (point.order<state.high || (!useDirection&&!useStop)) return;

@@ -134,6 +134,17 @@ const {chromium,webkit}=require('playwright');
     assert.equal(await btn.isEnabled(),false);
     await page.evaluate(()=>{driverAlertSettings.voice=true;refreshRouteGuide();});
     assert.equal(await btn.isEnabled(),true);
+    // Allow arming before a departure. No position-based speech before the live trip.
+    await page.evaluate(()=>{
+      lastSchedule.runLogs=[];
+      Object.assign(lastSchedule.trips[0],{startTime:'01:10',turnTime:'01:40',endTime:'02:30'});
+      refreshRouteGuide();
+    });
+    const before=(await messages()).length;
+    await btn.click();await finish();await fix(1);await fix(2);
+    assert.deepEqual((await messages()).slice(before),['정류장 안내를 켰습니다.']);
+    await page.evaluate(()=>{lastSchedule.dispatch.vehicleId='mock-other';refreshRouteGuide();});
+    assert.equal(await btn.isVisible(),false);
     await page.evaluate(()=>{Bus70Notices.reset();delete window.Bus70Android;});
     await page.evaluate(()=>{window.BusRouteGuide=undefined;fixture(true);updateDriverLiveDashboard();});
     assert.equal(await btn.count(),0);assert.equal(await page.locator('.bf-own').count(),1);

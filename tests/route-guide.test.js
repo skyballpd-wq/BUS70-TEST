@@ -213,3 +213,11 @@ test('live GPS progress uses the verified occurrence on short courses and reject
     (g,d)=>d.officialBus={stationSeq:4,stationId:d.guide42.stops[3].externalStopId,stateCd:2,available:true,
       source:'GBIS',fetchedAt:g.nav.timestamp}])assert.deepEqual(run(edit),[]);
 });
+
+test('passing a non-stop can cue the next boarding stop when a pivot report is missing',()=>{
+  const {show,fix,spoken}=mock();
+  show();fix(3);fix(5);fix(5);
+  assert.equal(spoken.length,1);
+  assert.match(spoken[0],/가상역3번출구 에이/);
+  assert.doesNotMatch(spoken[0],/교차로|미정차/);
+});
