@@ -97,13 +97,115 @@
     for (const li of panel.entries.get(order) || []) li.setAttribute('aria-current','step');
     panel.marked = order;
   }
-  function message(next,p,date) {
-    const place = next.name.replace(/KBS/g,'케이비에스').replace(/A$/,' 에이').replace(/B$/,' 비')
-      .replace(/[.·]/g,', ');
-    const role = next.turnaround ? '회차 기준 정류장' : next.order === p.stops.length ? '종점' : '다음 정류장';
-    return role+'은 '+place+'입니다.'+(temporary(next,date) ? ' 임시 이전 정류장입니다. 현장 표지를 확인하세요.' : '');
+  // Reuse the current assignment's existing GBIS reads. Preserve provider query time
+  // across dashboard ticks. The guide's separate 45 s speech gate still applies.
+  function selectBus(d,fleet,binding,requestScope,now) {
+    const none={bus:null,conflict:false}, conflict={bus:null,conflict:true};
+    if (d?.route!=='70-2'||!d.date||!Number.isFinite(now)) return none;
+    const p=profile(d);
+    if (!p?.verified) return none;
+    const shared=d.personalShared===true;
+    if (!shared&&(!binding?.ready||!binding.vehicleId||!binding.dispatchId)) return none;
+    function read(r,live) {
+      if (!r||r.error||r.retained||r.stale||r.available===false) return none;
+      const at=r.fetchedAt;
+      if (!Number.isSafeInteger(at)||at<=0||at>now) return r.available===true?conflict:none;
+      if (now-at>(live?60000:90000)) return none;
+      if (r.status==='DIFFERENT') return conflict;
+      if (r.available!==true) return none;
+      const source=live?'GYEONGGI_BUS_LOCATION_V2':'GBIS';
+      if (r.source!==source||(r.route!=null&&r.route!==d.route)||
+          (r.date!=null&&r.date!==d.date)||(live&&r.date!==d.date)||
+          ((live||r.dispatchId!=null)&&r.dispatchId!==binding?.dispatchId)||
+          ((live||r.vehicleId!=null)&&r.vehicleId!==binding?.vehicleId)) return conflict;
+      const seq=r.stationSeq,point=Number.isSafeInteger(seq)&&p.stops[seq-1];
+      if (!point||!r.stationId||String(r.stationId)!==String(point.externalStopId)||
+          (r.stationName&&r.stationName!==point.name)||(r.stopName&&r.stopName!==point.name)||
+          ![0,1,2].includes(r.stateCd)) return conflict;
+      if (live&&r.fleet!=null) {
+        if (!Array.isArray(r.fleet)) return conflict;
+        const mine=r.fleet.filter(x=>x&&(x.own||x.vehicleId===binding.vehicleId)),row=mine[0];
+        if (mine.length!==1||row.own!==true||row.vehicleId!==binding.vehicleId||
+            row.source!==source||row.positionBasis!=='PROVIDER_STOP_REFERENCE'||
+            row.route!==d.route||row.date!==d.date||row.fetchedAt!==at||
+            row.matchedStopOrder!==seq||row.stateCd!==r.stateCd) return conflict;
+      }
+      return {bus:{source:'GBIS',available:true,fetchedAt:at,stationSeq:seq,
+        stationId:String(r.stationId),stationName:point.name,stateCd:r.stateCd},conflict:false};
+    }
+    if (shared) return read(d.personalBus,false);
+    const scheduled=read(d.officialBus,false);
+    if (scheduled.conflict||!requestScope||fleet?.requestScope!==requestScope||
+        fleet.route!==d.route||fleet.date!==d.date||fleet.error||fleet.retained||fleet.managerView) return scheduled;
+    const current=read(fleet.crossCheck,true);
+    if (current.conflict||!scheduled.bus) return current;
+    if (!current.bus) return scheduled;
+    const [a,b]=current.bus.fetchedAt>=scheduled.bus.fetchedAt?[scheduled,current]:[current,scheduled];
+    const delta=b.bus.stationSeq-a.bus.stationSeq;
+    if (now-a.bus.fetchedAt<=45000&&(delta<0||delta>3||
+        (a.bus.fetchedAt===b.bus.fetchedAt&&(delta!==0||a.bus.stateCd!==b.bus.stateCd)))) return conflict;
+    return b;
   }
-  function update(doc,d,now,scope,speak) {
+
+  function spokenName(name) {
+    return name.replace(/KBS/g,'케이비에스').replace(/A$/,' 에이').replace(/B$/,' 비')
+      .replace(/[.·]/g,', ');
+  }
+  function directionName(p,back) {
+    if (back) return p.stops.at(-1).name.replace('춘의동차고지','춘의동 차고지');
+    return /국회의사당역/.test(p.turn.name) ? '여의도' : p.turn.name;
+  }
+  function message(next,p,date) {
+    const role = next.turnaround ? '회차 기준 정류장' : next.order === p.stops.length ? '종점' : '다음 정류장';
+    return role+'은 '+spokenName(next.name)+'입니다.'+(temporary(next,date) ? ' 임시 이전 정류장입니다. 현장 표지를 확인하세요.' : '');
+  }
+  // Only reuse a live, confirmed course match. A course index can differ from
+  // the route order (short starts, or an occurrence without coordinates).
+  function gpsSample(p,input,now) {
+    if (!input || !p.verified) return null;
+    const {nav,position,trip}=input, c=position?.coords, i=nav?.matchedIndex;
+    if (!nav?.configured || nav.retained || nav.waiting || !Number.isInteger(i) || i<0 ||
+        !Number.isInteger(trip) || trip<=0 || nav.trip!==trip || !['GPS','GPS_GBIS'].includes(nav.matchSource) ||
+        !Number.isFinite(nav.timestamp) || nav.timestamp!==position?.timestamp || now<nav.timestamp ||
+        now-nav.timestamp>10000 || !Number.isFinite(c?.accuracy) || c.accuracy<0 || c.accuracy>30 ||
+        !Number.isFinite(nav.nearestDistanceM) || nav.nearestDistanceM<0 || nav.nearestDistanceM>40 ||
+        !Number.isFinite(nav.fraction) || Math.floor(nav.fraction)!==i || !Number.isFinite(nav.matchedMeters)) return null;
+    const stop=nav.path?.stops?.[i], point=p.stops[stop?.order-1];
+    if (!point || !Number.isInteger(stop.order) || !stop.externalStopId ||
+        String(stop.externalStopId)!==String(point.externalStopId) || stop.name!==point.name ||
+        temporary(point,input.date) || stop.provider!=='GYEONGGI_BUS_ROUTE_V2' ||
+        (point.order>=p.turn.order)!==!!nav.returnConfirmed) return null;
+    return {point,at:nav.timestamp,meters:nav.matchedMeters,away:!nav.currentStop &&
+      nav.fraction-i>=.08 && Number.isFinite(c.speed) && c.speed>=1.5 && c.speed<40};
+  }
+  function advanceGPS(state,sample) {
+    if (!sample) { state.gps=null;return false; }
+    const last=state.gps;
+    if (last && last.at>=sample.at) return false;
+    state.gps=sample;
+    const dt=sample.at-last?.at, delta=sample.point.order-last?.point.order;
+    const moved=sample.meters-last?.meters;
+    if (!last || dt>15000 || delta<0 || delta>2 || moved<0 || moved>dt*.04+20) return false;
+    sample.base=last.base??last.meters;
+    return sample.away && sample.meters-sample.base>=25;
+  }
+  function announce(state,point,next,p,date,options,speak) {
+    const back=point.order>=p.turn.order;
+    const useStop=options.stops!==false && !skipped(next) && next.order>state.spoken;
+    const useDirection=options.direction && (state.lastLeg!==back || useStop ||
+      point.order-state.lastDirection>=5);
+    if (point.order<state.high || (!useDirection&&!useStop)) return;
+    const words=[];
+    if (useDirection) words.push((back && state.lastLeg===false?'회차 후 ':'')+
+      spokenName(directionName(p,back))+' 방면입니다.');
+    if (useStop) words.push(message(next,p,date));
+    if (speak(words.join(' '),next.order)===true) {
+      if (useStop) state.spoken=next.order;
+      if (useDirection) { state.lastLeg=back;state.lastDirection=point.order; }
+      state.high=point.order;
+    }
+  }
+  function update(doc,d,now,scope,speak,options={}) {
     const box = doc.getElementById('busRouteGuide');
     if (!box || d?.route !== '70-2') {
       if (box) box.hidden = true;
@@ -117,48 +219,53 @@
     if (!p) { voices.delete(doc); return; }
     let state = voices.get(doc);
     if (!state || state.scope !== scope || state.key !== p.key || state.personal !== d.personalShared) {
-      state = {scope,key:p.key,personal:d.personalShared,spoken:0,latest:0};
+      state = {scope,key:p.key,personal:d.personalShared,spoken:0,latest:0,high:0};
       voices.set(doc,state);
     }
     const bus = d.personalShared === true ? d.personalBus : d.officialBus;
     const age = now - bus?.fetchedAt;
-    const point = Number.isSafeInteger(bus?.stationSeq) ? p.stops[bus.stationSeq-1] : null;
-    const valid = p.verified && point && bus.available === true && bus.source === 'GBIS' &&
+    const station = Number.isSafeInteger(bus?.stationSeq) ? p.stops[bus.stationSeq-1] : null;
+    const valid = p.verified && station && bus.available === true && bus.source === 'GBIS' &&
       [0,1,2].includes(bus.stateCd) && Number.isFinite(now) && Number.isFinite(bus.fetchedAt) &&
       age >= 0 && age <= 90000 && bus.fetchedAt >= state.latest &&
-      (bus.fetchedAt !== state.latest || state.order === point.order) &&
-      String(bus.stationId || '') === String(point.externalStopId) &&
-      (!bus.stationName || bus.stationName === point.name);
-    highlight(view,valid ? point.order : 0);
-    if (!valid) {
-      state.previous = null;
+      (bus.fetchedAt !== state.latest || state.order === station.order) &&
+      String(bus.stationId || '') === String(station.externalStopId) &&
+      (!bus.stationName || bus.stationName === station.name);
+    const sample=!d.personalShared && scope && gpsSample(p,options.gps,now);
+    const conflict=options.conflict || (bus && !valid) || (valid && age<=45000 && sample &&
+      (Math.abs(station.order-sample.point.order)>2 ||
+       (station.order<p.turn.order)!==(sample.point.order<p.turn.order)));
+    const point=!conflict && (sample?.point || (valid && station));
+    highlight(view,point ? point.order : 0);
+    if (!point) {
+      state.previous=null;state.gps=null;
       text(view.current,p.verified ? '경기버스정보 · 위치 확인 중' : '경로 대조 전 · 참고 목록');
       text(view.next,'다음 정차지 미확인');
       text(view.status,'정류장 음성 대기');
       return;
     }
     const next = p.stops.slice(point.order).find(s => !skipped(s));
-    const direction = point.order < p.turn.order ? p.turn.name : p.stops.at(-1).name;
-    text(view.current,'경기버스정보 기준 '+point.order+' · '+label(point,d.date));
+    const direction=directionName(p,point.order>=p.turn.order);
+    text(view.current,(sample?'GPS 경로 기준 ':'경기버스정보 기준 ')+point.order+' · '+label(point,d.date));
     text(view.next,next ? direction+' 방면 · 다음 정차 '+label(next,d.date) : '종점 기준 · 다음 정차지 없음');
-    text(view.status,Math.floor(age/1000)+'초 전 조회 · 실제 도착 여부는 별도 확인');
-    const fresh = bus.fetchedAt > state.latest;
-    state.latest = bus.fetchedAt;
-    state.order = point.order;
-    if (!scope || !next || doc.hidden || typeof speak !== 'function' || (fresh && age > 45000)) {
-      state.previous = null;
+    text(view.status,Math.floor((sample?now-sample.at:age)/1000)+'초 전 '+(sample?'위치':'조회')+' · 실제 도착 여부는 별도 확인');
+    const fresh=valid && bus.fetchedAt>state.latest;
+    if (valid) { state.latest=bus.fetchedAt;state.order=station.order; }
+    if (!scope || !next || doc.hidden || typeof speak!=='function' || (!sample && fresh && age>45000)) {
+      state.previous=null;state.gps=null;
       return;
     }
-    if (!fresh) return;
-    // No speech on the first fix, jumps, reversals or a stationary first reading.
-    // Keep a progression through multiple reports for the same occurrence.
-    const prev = state.previous;
-    const delta = point.order - prev?.order;
-    const advanced = !!prev && bus.fetchedAt - prev.at <= 90000 &&
-      ((delta >= 1 && delta <= 3) || (delta === 0 && prev.advanced));
-    state.previous = {order:point.order,at:bus.fetchedAt,advanced};
-    if (!advanced || skipped(point) || bus.stateCd !== 2 || next.order <= state.spoken) return;
-    if (speak(message(next,p,d.date)) === true) state.spoken = next.order;
+    let departure=false;
+    if (fresh && age<=45000) {
+      const prev=state.previous, delta=station.order-prev?.order;
+      const advanced=!!prev && bus.fetchedAt-prev.at<=90000 &&
+        ((delta>=1 && delta<=3) || (delta===0 && prev.advanced));
+      state.previous={order:station.order,at:bus.fetchedAt,advanced};
+      departure=advanced && bus.stateCd===2 && point.order===station.order;
+    }
+    const moving=advanceGPS(state,sample);
+    if ((departure || moving) && (!sample || sample.away)) announce(state,point,next,p,d.date,options,speak);
+    return sample || age<=45000 ? next.order : null;
   }
-  return {render,update};
+  return {render,update,selectBus,verified:d=>profile(d)?.verified===true};
 });
