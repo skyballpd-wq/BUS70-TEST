@@ -7,16 +7,14 @@
       : /Windows NT|Macintosh|CrOS|X11/i.test(ua) ? 'PC' : 'unknown';
     return {os, mode: native ? 'native' : standalone ? 'standalone' : 'browser'};
   }
-  const labels = {unknown:'미확인',native:'안드로이드 앱',standalone:'홈 화면 앱',browser:'브라우저',
-    granted:'허용',denied:'거부',prompt:'요청 전',fresh:'최근 1분 수신',stale:'수신 지연',off:'중지',
-    queued:'요청',started:'시작',completed:'완료',failed:'실패'};
-  function init({session, api, roster, native, version}) {
+  function init({session, api, roster, native, version, build:minBuild, day}) {
     const byId = id => document.getElementById(id);
     const toggle = byId('deviceSharing'), status = byId('deviceShareStatus'), list = byId('deviceList');
-    let owner, timer, generation=0, query=0, permission, fix, voice, build, running, pending;
+    const board=root.Bus70Readiness?.init({session,api,roster,version,build:minBuild,day});
+    let owner, timer, generation=0, permission, fix, voice, voiceAt, build, running, pending;
     function reset() {
-      generation++; query++; clearInterval(timer);
-      owner=null; permission=voice='unknown'; fix=build=0; running=null;
+      generation++; board?.close(true); clearInterval(timer);
+      owner=null; permission=voice='unknown'; voiceAt=fix=build=0; running=null;
       toggle.checked=false; toggle.disabled=false; status.textContent=''; list.replaceChildren();
     }
     function valid() {
@@ -31,7 +29,8 @@
         const age=Date.now()-fix;
         const gps=permission==='denied'||running===false?'off':!fix?'unknown':age>=0&&age<=60000?'fresh':'stale';
         body.device={...identify(navigator.userAgent,native(),navigator.standalone===true ||
-          !!window.matchMedia?.('(display-mode: standalone)').matches),version,build,permission,gps,voice};
+          !!window.matchMedia?.('(display-mode: standalone)').matches),version,build,permission,gps,
+          voice:Date.now()>=voiceAt && Date.now()-voiceAt<=300000?voice:'unknown'};
       }
       pending=true;
       try {
@@ -71,40 +70,14 @@
       while(pending && seq===generation)await new Promise(resolve=>setTimeout(resolve,150));
       if(seq===generation){await send(true);if(seq===generation)toggle.disabled=false;}
     };
-    async function load(){
-      const s=session(), seq=++query;
-      list.replaceChildren();
-      if(!s.token||s.role!=='MASTER'||!s.roster)return;
-      const people=roster();
-      if(!people.length){list.textContent='기사 목록을 불러온 후 새로고침하세요.';return;}
-      const current=()=>seq===query && session().token===s.token && session().role==='MASTER' && session().roster;
-      list.textContent='최근 공유 상태 확인 중…';
-      try {
-        const result=await api({action:'managerAccountList',operation:'deviceList',token:s.token,
-          ids:people.map(p=>String(p.driverId))});
-        if(!current())return;
-        if(!result.ok||!Array.isArray(result.devices))throw Error();
-        list.replaceChildren();
-        const names=new Map(people.map(p=>[String(p.driverId),p.name]));
-        for(const d of result.devices){
-          if(!names.has(d.id))continue;
-          const row=document.createElement('p');
-          const title=document.createElement('strong');
-          title.textContent=names.get(d.id)+' · '+(labels[d.os]||d.os)+' · '+labels[d.mode];
-          const line=document.createElement('div');
-          line.textContent='웹 '+d.version+(d.build?' · 앱 '+d.build:'')+' · 마지막 접속 보고 '+clock(d.at)
-            +(result.at-d.at>300000?' (과거 상태)':'')+' · 위치 권한 '+labels[d.permission]+' · GPS '+labels[d.gps]+' · 음성 시험 '+labels[d.voice];
-          row.append(title,line);list.append(row);
-        }
-        if(!list.childElementCount)list.textContent='최근 공유 내역이 없습니다.';
-      }catch(e){if(current())list.textContent='기기 상태 조회 실패 · 서버 적용 및 연결을 확인하세요.';}
-    }
-    byId('deviceRefresh').onclick=load;
-    return {start,reset,load,fix(at){if(valid()&&at){permission='granted';fix=Number(at);running=true;}},
+    return {start,reset,load:()=>board?.load(),close:()=>board?.close(),capture:board?.capture,
+      lastFix:()=>valid()?fix:0,fix(at){if(valid()&&Number.isFinite(Number(at))&&Number(at)>0){permission='granted';fix=Number(at);running=true;}},
       denied(){if(valid())permission='denied';},
-      nativeStatus(d){if(!valid())return;build=Number(d.versionCode)||0;running=!!d.active;
-        if(d.permissionGranted!==undefined)permission=d.permissionGranted?'granted':'denied';},
-      voice(state){if(valid()&&['queued','started','completed','failed'].includes(state))voice=state;}};
+      nativeStatus(d){if(!valid())return;build=Number(d.versionCode)||0;running=!!d.active&&d.locationEnabled!==false;
+        if(d.permissionGranted!==undefined)permission=d.permissionGranted && d.preciseLocation!==false?
+          'granted':d.permissionRequested===false?'unknown':'denied';
+        if(!running||permission!=='granted')fix=0;},
+      voice(state){if(valid()&&['queued','started','completed','failed'].includes(state)){voice=state;voiceAt=Date.now();}}};
   }
   root.Bus70Devices={identify,init};
 })(typeof window==='undefined'?module.exports:window);

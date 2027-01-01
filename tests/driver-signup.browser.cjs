@@ -137,6 +137,7 @@ const out=process.env.CONTACT_LAYOUT_OUTPUT||'/tmp/bus70-signup';fs.mkdirSync(ou
    }
    assert.deepEqual(errors,[]);await page.close();
   }
+  await require('./driver-readiness.browser.cjs')(browser);
  }finally{await browser.close();}
  console.log('Signup UI: 320/360/412/1024px, A/B requests, new/reserve, legacy and mismatch checks, response retry, pending gate, receipt privacy, approval login, logout and explicit master review passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

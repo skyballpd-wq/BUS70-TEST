@@ -43,5 +43,6 @@ test('no sharing by default, hidden and logged-out devices stay silent',async()=
 test('page and service worker include the same diagnostics asset',()=>{
  const html=read('index.html');
  for(const [,js] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(js);
- for(const data of [html,read('sw.js')])assert.ok(data.includes('./device-status.js?v=8920'));
+ for(const data of [html,read('sw.js')])for(const file of ['device-status.js','driver-readiness.js','manager-readiness.js','readiness.css'])
+   assert.ok(data.includes('./'+file+'?v=8946'));
 });
