@@ -4513,7 +4513,7 @@
       if(v.actualControl||v.controlPoint)card.append(runLogPhaseRow(v,"중간 기준","중간 기준점",v.controlPoint,v.plannedControl,v.actualControl,v.controlRecordMode));
 
       if(v.deadheadReturnedAt)card.append(runLogPhaseRow(v,"차고지 복귀","영업종료 후 복귀",v.deadheadDestination,"",v.deadheadReturnedAt,v.returnRecordMode));
-      const extras=[];if(v.vehicleId)extras.push("배정 차량 "+v.vehicleId);if(v.breakChargeConnectedAt)extras.push("휴식 충전잭 연결"+(v.breakChargeDisconnectedAt?" · 다음 운행 전 분리 완료":""));if(v.serviceEndPlace)extras.push("영업종료 "+v.serviceEndPlace+(v.deadheadDestination?" → 막탕 복귀지 "+v.deadheadDestination:""));if(v.deadheadReturnedAt)extras.push("차고지 회송 완료 "+v.deadheadReturnedAt);if(v.cleanedAt)extras.push("차량 청소 완료");if(v.chargerConnectedAt)extras.push("충전잭 연결 완료");if(v.shiftEndedAt)extras.push("퇴근 완료");if(extras.length)card.append(el("div",extras.join("\n"),"run-log-extra"));root.append(card);
+      const extras=[];if(/^[0-9]{6}$/.test(String(v.empId||"")))extras.push("당시 사원번호 ***"+String(v.empId).slice(-3));if(v.vehicleId)extras.push("배정 차량 "+v.vehicleId);if(v.breakChargeConnectedAt)extras.push("휴식 충전잭 연결"+(v.breakChargeDisconnectedAt?" · 다음 운행 전 분리 완료":""));if(v.serviceEndPlace)extras.push("영업종료 "+v.serviceEndPlace+(v.deadheadDestination?" → 막탕 복귀지 "+v.deadheadDestination:""));if(v.deadheadReturnedAt)extras.push("차고지 회송 완료 "+v.deadheadReturnedAt);if(v.cleanedAt)extras.push("차량 청소 완료");if(v.chargerConnectedAt)extras.push("충전잭 연결 완료");if(v.shiftEndedAt)extras.push("퇴근 완료");if(extras.length)card.append(el("div",extras.join("\n"),"run-log-extra"));root.append(card);
     });
   }
 
