@@ -1,0 +1,55 @@
+/* BUS70 · keep the driver check and master roster self-contained. */
+#masterReadiness, #driverReadiness {
+  --rd-ink:#143450; --rd-soft:#496176; --rd-edge:#d5e1ea;
+  color:var(--rd-ink); background:#fff; border:1px solid var(--rd-edge);
+  border-radius:16px; padding:clamp(10px,2vw,20px); margin:12px 0 22px;
+  width:100%; min-width:0; box-sizing:border-box; line-height:1.52; text-align:left;
+  word-break:keep-all; overflow-wrap:anywhere; font-size:1rem;
+}
+#masterReadiness *, #driverReadiness * {box-sizing:border-box; min-width:0;}
+#masterReadiness [hidden], #driverReadiness[hidden] {display:none!important}
+#masterReadiness h3, #driverReadiness h4 {font-size:1.13rem; margin:0; color:var(--rd-ink)}
+#masterReadiness p, #driverReadiness p {font-size:.93rem; margin:8px 0; color:var(--rd-soft)}
+#masterReadiness details {margin:12px 0 0; border-top:1px solid var(--rd-edge); padding-top:10px; font-size:.94rem}
+#masterReadiness summary {cursor:pointer; font-weight:700; color:var(--rd-ink)}
+#masterReadiness .rd-head,#readyPages,#readySummary,#driverReadiness .dr-actions {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+}
+#masterReadiness .rd-head {justify-content:space-between}
+#masterReadiness button, #driverReadiness button, #masterReadiness input, #masterReadiness select {
+  width:auto; max-width:100%; padding:8px 12px; min-height:44px; margin:0;
+  border:1px solid var(--rd-edge); background:#fff; color:var(--rd-ink);
+  font-size:1rem; border-radius:10px; line-height:1.35; white-space:normal;
+}
+#masterReadiness button, #driverReadiness button {font-weight:700; cursor:pointer}
+#masterReadiness button:disabled {opacity:.5; cursor:default}
+#masterReadiness #deviceRefresh, #driverReadiness button:first-child {background:#16456a; color:white}
+#masterReadiness :focus-visible, #driverReadiness :focus-visible {outline:3px solid #146cc8; outline-offset:2px}
+#masterReadiness .rd-filters {display:grid; grid-template-columns:minmax(0,2fr) 1fr 1fr; gap:8px}
+#masterReadiness .rd-filters>* {width:100%; padding-inline:6px}
+#readySummary {margin:12px 0; gap:6px}
+#masterReadiness [data-level], #driverReadiness [data-state] {--tone:#506277;--tint:#ecf0f5}
+#masterReadiness [data-level=error] {--tone:#a3242b;--tint:#fff1f0}
+#masterReadiness [data-level=warn], #driverReadiness [data-state=check] {--tone:#875000;--tint:#fff3d7}
+#masterReadiness [data-level=ok], #driverReadiness [data-state=ok] {--tone:#066550;--tint:#e2f6ed}
+#masterReadiness [data-level=""] {--tone:#153b60}
+#masterReadiness #readySummary button {color:var(--tone); background:var(--tint); padding:7px 10px; border-color:transparent}
+#masterReadiness #readySummary [aria-pressed=true] {color:white; background:var(--tone); box-shadow:0 0 0 2px white,0 0 0 3px var(--tone)}
+#deviceList {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
+#masterReadiness .rd-card {padding:12px; border:1px solid var(--rd-edge); border-left:4px solid var(--tone);
+  background:white; border-radius:10px; color:var(--rd-soft); font-size:.93rem}
+#masterReadiness .rd-card strong {font-size:1.05rem; color:var(--rd-ink)}
+#masterReadiness .rd-card .rd-message {display:block; margin:5px 0; color:var(--tone); font-size:1rem}
+#masterReadiness .rd-card b {background:var(--tint); color:var(--tone); border-radius:7px; padding:2px 7px}
+#readyPages {justify-content:center; padding-top:12px}
+#driverReadiness .dr-row {border-top:1px solid var(--rd-edge); display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px; padding:10px 0}
+#driverReadiness .dr-row span {font-weight:700; color:var(--tone)}
+#driverReadiness small {flex:1 0 100%; font-size:.92rem; color:var(--rd-soft)}
+#driverReadiness .dr-actions {margin-top:6px}
+#driverReadiness .dr-actions button {flex:1 1 125px}
+@media(max-width:640px) {
+  #masterReadiness .rd-filters {grid-template-columns:1fr 1fr}
+  #masterReadiness #readySearch {grid-column:1/-1}
+  #masterReadiness #readySummary button {flex:1 1 84px}
+  #masterReadiness .rd-card .rd-head span {order:3; width:100%}
+}

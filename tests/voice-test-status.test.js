@@ -4,6 +4,12 @@ const code=html.slice(html.indexOf("  let voiceTestStatus='';"),html.indexOf('  
 const result={hidden:true,textContent:''},safety={textContent:'GPS 수신 대기'};
 const c=vm.createContext({window:{},document:{getElementById:id=>id==='driverVoiceTestResult'?result:null}});
 vm.runInContext(code,c);
+Object.assign(c,{authToken:'session',currentDriverId:'demo',currentRole:''});
+const start=()=>vm.runInContext("nativeTest={id:currentDriverId,token:authToken,at:Date.now()}",c);
+start();c.authToken='replaced';
+c.window.bus70SafetyVoiceTest({state:'completed'});
+assert.equal(result.textContent,'','stale result after account change');
+start();
 const data={versionCode:99,mediaVolume:15,mediaMax:15,alarmVolume:2,alarmMax:7,connectedOutputs:['블루투스']};
 c.window.bus70SafetyVoiceTest({...data,accepted:true,state:'queued'});
 assert.match(result.textContent,/재생 요청 접수/);assert.doesNotMatch(result.textContent,/재생 시작|재생 완료/);
@@ -11,8 +17,8 @@ assert.match(result.textContent,/미디어 15\/15/);assert.match(result.textCont
 c.window.bus70SafetyVoiceTest(JSON.stringify({...data,state:'started'}));assert.match(result.textContent,/음성 재생 시작/);
 c.window.bus70SafetyVoiceTest({...data,state:'completed'});assert.match(result.textContent,/음성 재생 완료/);
 safety.textContent='최신 위치 확인 중';assert.match(result.textContent,/음성 재생 완료/,'GPS refresh must not replace the separate test result');
-c.window.bus70SafetyVoiceTest({...data,state:'failed',reason:'focus'});assert.match(result.textContent,/다른 앱이 오디오 사용 중/);assert.doesNotMatch(result.textContent,/재생 완료/);
-c.window.bus70SafetyVoiceTest({accepted:true});assert.match(result.textContent,/재생 요청 접수/,'legacy queued acknowledgement is not playback confirmation');
+start();c.window.bus70SafetyVoiceTest({...data,state:'failed',reason:'focus'});assert.match(result.textContent,/다른 앱이 오디오 사용 중/);assert.doesNotMatch(result.textContent,/재생 완료/);
+start();c.window.bus70SafetyVoiceTest({accepted:true});assert.match(result.textContent,/재생 요청 접수/,'legacy queued acknowledgement is not playback confirmation');
 c.window.bus70SafetyVoiceTest({...data,state:'started',speechBoostState:'ready'});assert.match(result.textContent,/강조 처리 연결\(\+6 dB\)/);
 c.window.bus70SafetyVoiceTest({...data,state:'started',speechBoostState:'unsupported'});assert.match(result.textContent,/기기 강조 미지원, 기본 음성 재생/);assert.doesNotMatch(result.textContent,/\+6 dB/);
 c.window.bus70SafetyVoiceTest({...data,state:'completed',speechBoostState:'off'});assert.match(result.textContent,/음성 강조 꺼짐/);
