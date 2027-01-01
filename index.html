@@ -1163,6 +1163,7 @@
     </section>
 
     <section id="runLogPanel" class="schedule-panel" hidden>
+      <section id="personalRecords" aria-label="내 근무·휴무" hidden></section>
       <h2>내 운행기록</h2>
       <p class="hint">확정 시간표와 실제 기록을 함께 확인합니다.</p>
       <div class="control-row"><div><label for="runLogFrom">시작일</label><input id="runLogFrom" type="date"></div><div><label for="runLogTo">종료일</label><input id="runLogTo" type="date"></div></div>
@@ -1508,7 +1509,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.46
+    소신여객 통합 운행관리 TEST · v89.48
   </footer>
 
 </div>
@@ -1552,6 +1553,8 @@
 <script src="./driver-viewport.js?v=8913"></script>
 <script src="./road-safety.js?v=893"></script>
 <script src="./driver-outbox.js?v=896"></script>
+<link rel="stylesheet" href="./driver-history.css?v=8948">
+<script src="./driver-history.js?v=8948"></script>
 <script src="./driver-ledger.js?v=78"></script>
 <script src="./mobile-compat.js?v=823"></script>
 <script src="./accident-report.js?v=821"></script>
@@ -1787,7 +1790,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.46";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.48";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -1818,7 +1821,26 @@
     return {...data,date:data.date||date};
   }
 
+  let verifiedHistoryToken="",verifiedHistoryId="";
+  function historySession(){
+    return {driverId:currentDriverId,token:authToken,role:currentRole,
+      verified:Boolean(authToken&&currentDriverId&&!currentRole&&verifiedHistoryToken===authToken&&verifiedHistoryId===currentDriverId)};
+  }
+  const personalRecords=globalThis.Bus70History?.mount({
+    root:document.getElementById("personalRecords"),session:historySession,
+    api:body=>apiPost(body,60000),today:todayLocal
+  });
+  function clearPersonalRecords(){
+    personalRecords?.reset();
+    runLogRequestId++;runLogView=null;ledgerRows=[];
+    document.getElementById("runLogResult")?.replaceChildren();
+    const save=document.getElementById("exportRunLogs");if(save)save.disabled=true;
+    const print=document.getElementById("printRunLogs");if(print)print.disabled=true;
+  }
+
   function resetScheduleView() {
+    clearPersonalRecords();
+    if(!document.getElementById("runLogPanel").hidden)personalRecords?.open(document.getElementById("workDate").value);
     if(globalThis.BusRouteGuide)resetRouteGuide();
     scheduleRequestId++;
     clearDriverAlarms();
@@ -1878,6 +1900,8 @@
     document.body.classList.toggle("driver-mode",!isStaff);
     currentIsManager = currentRole === "MASTER" || currentRole === "MANAGER";
     managerShareVerified=Boolean(verified && currentIsManager && authToken);
+    verifiedHistoryToken=verified&&!isStaff?authToken:"";
+    verifiedHistoryId=verified&&!isStaff?currentDriverId:"";
     clearDispatchShare();
     if(currentIsManager){document.getElementById("managerRoute").value="ALL";applyRouteBrand("ALL",currentRole);}else applyRouteBrand(currentRoute,currentRole);
     document.getElementById("driverCard").classList.toggle("show", !isStaff);
@@ -1949,6 +1973,7 @@
   const DRIVER_MENU_TARGETS = {ALERT:"alertSettings",LOG:"runLogPanel",REPORT:"centerPanel",ACCIDENT:"centerPanel",EMERGENCY:"driverEmergencyPanel"};
 
   function resetDriverWorkMenu() {
+    if(document.getElementById("runLogPanel"))clearPersonalRecords();
     globalThis.driverReadiness?.reset();
     document.body.classList.remove("driver-sheet-open");
     document.querySelectorAll(".driver-detail-screen").forEach(node=>node.classList.remove("driver-detail-screen"));
@@ -1973,7 +1998,11 @@
     if(key==="ALERT")globalThis.driverReadiness?.refresh();
     if(key==="EMERGENCY")loadDepotContacts();
     if(key==="LOG"){
+      if(!historySession().verified){
+        document.getElementById("runLogResult").textContent="로그인 확인 후 다시 열어 주세요.";return;
+      }
       const date=document.getElementById("workDate").value||todayLocal();
+      personalRecords?.open(date);
       document.getElementById("runLogFrom").value=date;
       document.getElementById("runLogTo").value=date;
       loadRunLogs();
@@ -2015,6 +2044,7 @@
   }
 
   function clearLocalAuth() {
+    verifiedHistoryToken=verifiedHistoryId="";clearPersonalRecords();
     if(globalThis.BusStaff) staffPanel?.reset();
     globalThis.BusFieldHub && busField?.reset();
     managerShareVerified=false;
@@ -4442,7 +4472,7 @@
     table.append(body);scroll.append(table);section.append(scroll);return section;
   }
   function exportRunLogWorkbook(){
-    if(!ledgerRows.length||!authToken||currentRole)return;
+    if(!ledgerRows.length||!viewMatchesAccount())return;
     const name="BUS70-run-log-"+document.getElementById("runLogFrom").value+"_"+document.getElementById("runLogTo").value+".xlsx",bytes=Bus70Ledger.workbook(ledgerRows,document.getElementById("resultName").textContent);
     if(hasAndroidBridge()){
       if(typeof window.Bus70Android.saveWorkbook!=="function"){alert("엑셀 저장은 Android v78 이상에서 지원합니다. PC에서는 바로 저장할 수 있습니다.");return;}
@@ -4452,11 +4482,19 @@
     const link=document.createElement("a"),url=URL.createObjectURL(new Blob([bytes],{type:Bus70Ledger.mime}));link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
 
+  function viewMatchesAccount(){
+    return historySession().verified&&!document.getElementById("runLogPanel").hidden&&
+      runLogView?.owner===currentDriverId&&runLogView.from===document.getElementById("runLogFrom").value&&
+      runLogView.to===document.getElementById("runLogTo").value;
+  }
   function renderRunLogRows(logs,plans=[],coverage){
+    if(!viewMatchesAccount())return;
+    document.getElementById("printRunLogs").disabled=true;
     const root=document.getElementById("runLogResult");root.replaceChildren();ledgerRows=[];document.getElementById("exportRunLogs").disabled=true;
     const from=document.getElementById("runLogFrom").value||todayLocal(),to=document.getElementById("runLogTo").value||from;
     logs=Bus70Outbox.history(logs,hasNativeLocationBridge()?nativeEventItems:readGpsOutbox(),currentDriverId,from,to,plans);
     ledgerRows=logs;document.getElementById("exportRunLogs").disabled=!logs.length;
+    document.getElementById("printRunLogs").disabled=!logs.length;
     if(!coverage?.complete)root.append(el("div","예정 탕 전체 대조는 확인되지 않았습니다. 확인된 계획·저장 기록만 표시합니다.","notice warning"));
     if(!logs.length){root.append(el("div","선택 기간의 운행기록이 없습니다.","notice"));return;}
     const counts={complete:0,missing:0,pending:0,partial:0};
@@ -4475,7 +4513,7 @@
       if(v.actualControl||v.controlPoint)card.append(runLogPhaseRow(v,"중간 기준","중간 기준점",v.controlPoint,v.plannedControl,v.actualControl,v.controlRecordMode));
 
       if(v.deadheadReturnedAt)card.append(runLogPhaseRow(v,"차고지 복귀","영업종료 후 복귀",v.deadheadDestination,"",v.deadheadReturnedAt,v.returnRecordMode));
-      const extras=[];if(v.empId)extras.push("당시 사원번호 "+v.empId);if(v.vehicleId)extras.push("배정 차량 "+v.vehicleId);if(v.breakChargeConnectedAt)extras.push("휴식 충전잭 연결"+(v.breakChargeDisconnectedAt?" · 다음 운행 전 분리 완료":""));if(v.serviceEndPlace)extras.push("영업종료 "+v.serviceEndPlace+(v.deadheadDestination?" → 막탕 복귀지 "+v.deadheadDestination:""));if(v.deadheadReturnedAt)extras.push("차고지 회송 완료 "+v.deadheadReturnedAt);if(v.cleanedAt)extras.push("차량 청소 완료");if(v.chargerConnectedAt)extras.push("충전잭 연결 완료");if(v.shiftEndedAt)extras.push("퇴근 완료");if(v.note)extras.push("비고 "+v.note);if(extras.length)card.append(el("div",extras.join("\n"),"run-log-extra"));root.append(card);
+      const extras=[];if(/^[0-9]{6}$/.test(String(v.empId||"")))extras.push("당시 사원번호 ***"+String(v.empId).slice(-3));if(v.vehicleId)extras.push("배정 차량 "+v.vehicleId);if(v.breakChargeConnectedAt)extras.push("휴식 충전잭 연결"+(v.breakChargeDisconnectedAt?" · 다음 운행 전 분리 완료":""));if(v.serviceEndPlace)extras.push("영업종료 "+v.serviceEndPlace+(v.deadheadDestination?" → 막탕 복귀지 "+v.deadheadDestination:""));if(v.deadheadReturnedAt)extras.push("차고지 회송 완료 "+v.deadheadReturnedAt);if(v.cleanedAt)extras.push("차량 청소 완료");if(v.chargerConnectedAt)extras.push("충전잭 연결 완료");if(v.shiftEndedAt)extras.push("퇴근 완료");if(extras.length)card.append(el("div",extras.join("\n"),"run-log-extra"));root.append(card);
     });
   }
 
@@ -4484,7 +4522,8 @@
   }
 
   async function loadRunLogs(){
-    if(!authToken||currentRole)return;
+    if(!historySession().verified||document.getElementById("runLogPanel").hidden)return;
+    document.getElementById("printRunLogs").disabled=true;
     const from=document.getElementById("runLogFrom").value||todayLocal(),to=document.getElementById("runLogTo").value||from,token=authToken,owner=currentDriverId,request=++runLogRequestId;
     document.getElementById("runLogFrom").value=from;document.getElementById("runLogTo").value=to;
     const root=document.getElementById("runLogResult"),current=()=>request===runLogRequestId&&token===authToken&&owner===currentDriverId&&from===document.getElementById("runLogFrom").value&&to===document.getElementById("runLogTo").value;
@@ -4494,6 +4533,10 @@
       const result=await apiPost({action:"managerAccountUpsert",operation:"driverRunLogs",token,from,to,includePlans:true});
       if(!current())return;
       if(!result.ok){root.replaceChildren(el("div",result.message||"조회하지 못했습니다.","notice error"));return;}
+      if([...(result.logs||[]),...(result.plannedTrips||[])].some(v=>!v||v.date<from||v.date>to||
+          (v.driverId&&v.driverId!==owner))){
+        root.replaceChildren(el("div","본인 운행 내역을 확인하지 못했습니다.","notice error"));return;
+      }
       runLogView={owner,from,to,logs:result.logs||[],plannedTrips:result.plannedTrips||[],planCoverage:result.planCoverage};refreshRunLogView();
       const date=document.getElementById("workDate").value;
       if(lastSchedule&&!lastSchedule.personalShared&&from<=date&&to>=date){lastSchedule.runLogs=(result.logs||[]).filter(v=>v.date===date).map(v=>({...v}));overlayGpsEvents(lastSchedule);renderSchedule(false);}
@@ -4837,7 +4880,10 @@
   let runLogPrintState=[];
   window.addEventListener("beforeprint",()=>{runLogPrintState=[...document.querySelectorAll(".run-log-row")].map(node=>({node,open:node.open}));runLogPrintState.forEach(v=>v.node.open=true);});
   window.addEventListener("afterprint",()=>{runLogPrintState.forEach(v=>v.node.open=v.open);runLogPrintState=[];});
-  document.getElementById("printRunLogs").addEventListener("click",()=>window.print());
+  document.getElementById("printRunLogs").addEventListener("click",()=>{
+    if(viewMatchesAccount()&&ledgerRows.length)window.print();
+  });
+  window.addEventListener("pagehide",()=>{if(!document.getElementById("runLogPanel").hidden)resetDriverWorkMenu();});
   document.querySelectorAll("[data-driver-menu]").forEach(button=>button.addEventListener("click",()=>toggleDriverWorkMenu(button.dataset.driverMenu)));
   document.getElementById("timeMode").addEventListener("change",()=>renderSchedule(false));
   document.getElementById("workDate").addEventListener("change", () => {
@@ -5612,7 +5658,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:(date)=>managerPeopleAtDate(masterAdminData?.drivers||[],date||todayLocal()),
-    native:hasAndroidBridge,version:'89.46',build:105,day:serviceDateInSeoul
+    native:hasAndroidBridge,version:'89.48',build:105,day:serviceDateInSeoul
   });
   globalThis.driverReadiness=window.Bus70DriverReadiness?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole}),

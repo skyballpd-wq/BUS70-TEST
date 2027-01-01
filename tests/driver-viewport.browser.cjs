@@ -454,5 +454,6 @@ for (const suite of ['./departure-order.test.js','./driver-fleet.test.js','./dri
  }
  console.log('Vehicle/dispatch reassignment before and after delayed replies at 7 mobile sizes and 1366x900 passed');
  console.log('Actual first viewport, portrait/landscape, data outage, reachable lower work controls, refresh and trip/logout transitions passed');
+ await require('./driver-history.browser.cjs')(browser);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

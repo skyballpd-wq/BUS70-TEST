@@ -33,6 +33,7 @@ function fixture() {
     Date:Clock, Intl, console:{error:e=>errors.push(e)},
     document:{hidden:false,getElementById:node}, window:{},
     authToken:'synthetic-token',currentDriverId:'synthetic-driver',currentRole:'',
+    personalRecords:null,runLogRequestId:0,ledgerRows:[],runLogView:null,
     scheduleFollowToday:true,scheduleRequestId:0,scheduleRefreshInFlight:false,
     scheduleRefreshedAt:0,scheduleRefreshAttemptAt:0,scheduleRefreshError:'',
     lastSchedule:null,activeTripIndex:0,followCurrentTrip:true,
@@ -47,7 +48,7 @@ function fixture() {
     setInterval:fn=>{intervals.push(fn);return 1;},stopDriverLiveTimer(){},
     flushGpsOutbox(){},pollNativeLocation(){},resumeDriverLocationIfAllowed(){},recoverBrowserLocation(){},updateDriverLiveDashboard(){}
   });
-  const names=['calendarDateInSeoul','serviceDateInSeoul','scheduleForRequestedDate','resetScheduleView','refreshScheduleDate','refreshScheduleOnResume','normalizeScheduleTrips','driverLeaveLabel','driverLeavePeriod','driverLeavePeriodRow','driverLeaveMascot','appendDriverLeaveMonth','renderSchedule','loadMySchedule','startDriverLiveTimer'];
+  const names=['calendarDateInSeoul','serviceDateInSeoul','scheduleForRequestedDate','clearPersonalRecords','resetScheduleView','refreshScheduleDate','refreshScheduleOnResume','normalizeScheduleTrips','driverLeaveLabel','driverLeavePeriod','driverLeavePeriodRow','driverLeaveMascot','appendDriverLeaveMonth','renderSchedule','loadMySchedule','startDriverLiveTimer'];
   vm.runInContext(names.map(extract).join('\n'),c);
   vm.runInContext(html.slice(html.indexOf('  document.getElementById("timeMode").addEventListener'),html.indexOf('  function resetBoardReview(')),c);
   handlers.respond=body=>({ok:true,driver:{driverId:c.currentDriverId,status:'재직'},schedule:{ok:true,type:'NO_DISPATCH',date:body.date}});
@@ -115,7 +116,12 @@ function fixture() {
   // without an existing trip card to drive its refresh timer.
   f.c.startDriverLiveTimer();
   f.setTime('2099-01-10T18:30:00Z');
+  f.node('runLogResult').append('old result');
+  f.c.ledgerRows=[{trip:2}];
   f.intervals[0]();
+  assert.equal(f.node('runLogResult').children.length,0);
+  assert.equal(f.c.ledgerRows.length,0);
+  assert.ok(f.node('printRunLogs').disabled);
   assert.equal(f.node('workDate').value,'2099-01-11');
   assert.equal(f.c.lastSchedule,null,'clear yesterday before awaiting the server');
   assert.match(f.screen(),/조회 중/);
