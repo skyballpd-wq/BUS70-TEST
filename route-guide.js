@@ -224,7 +224,8 @@
   function message(next,p,date,last) {
     const role=next.order===last ? '종점' : next.turnaround ?
       (p.route==='70-2'?'회차 기준 정류장':'방향 전환 정류장') : '다음 정류장';
-    return role+'은 '+spokenName(next.name)+'입니다.'+(temporary(next,date) ? ' 임시 이전 정류장입니다. 현장 표지를 확인하세요.' : '');
+    const name=p.route==='70-2'&&next.seoul?next.name.replace(/\(중\)$/,' 중앙 정류장'):next.name;
+    return role+'은 '+spokenName(name)+'입니다.'+(temporary(next,date) ? ' 임시 이전 정류장입니다. 현장 표지를 확인하세요.' : '');
   }
   // Only reuse a live, confirmed course match. A course index can differ from
   // the route order (short starts, or an occurrence without coordinates).

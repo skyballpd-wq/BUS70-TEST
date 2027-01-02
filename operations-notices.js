@@ -174,10 +174,12 @@
     $('noticeInbox').innerHTML=`<h2>공지·정비 회신</h2><p class="hint">운행 중에는 조작하지 마세요. 상세 확인·음성 설정은 안전하게 정차한 뒤 이용하세요.</p><div class="inline-actions"><button id="noticeRefresh" type="button" class="secondary">새로고침</button><button id="noticeVoice" type="button" class="secondary">공지 음성 켜기</button></div><p id="noticeStatus" role="status"></p><div id="noticeItems"></div>
       <article id="routeVoiceBulletin" class="guide-bulletin" style="margin-top:14px;padding:14px;line-height:1.55;color:#123750;background:#eff9f7;border-left:4px solid #087770;border-radius:10px;overflow-wrap:anywhere">
         <strong>기능 공지 · 정류장과 방면 음성 안내</strong>
-        <p>5·23·70·70-2번 승인 기사님은 정류장 목록 위에서 ‘정류장 음성 켜기’를 선택하면 다음 정차지를 들을 수 있습니다.</p>
-        <p>70번 양성기사님과 새 노선에 처음 투입되는 기사님은 ‘방면 음성 켜기’로 진행 방향과 회차 후 방면을 확인하세요. 두 안내는 각각 켜거나 함께 쓸 수 있습니다.</p>
+        <p>5·23·70·70-2번 승인 기사님은 정류장 목록 위에서 ‘정류장 음성’을 켜면 다음 정차지를 들을 수 있습니다.</p>
+        <p>70번 양성기사님과 새 노선에 처음 투입되는 기사님은 ‘방면 음성’을 켜고 진행 방향과 회차 후 방면을 확인하세요. 두 안내는 각각 켜거나 함께 쓸 수 있습니다.</p>
         <p>정차 중 오늘 배차를 확인하세요. 알림·음성에서 ‘음성 안내’와 ‘운행 알림 사용’을 체크하고 ‘알림 설정 저장’을 누르세요.</p>
-        <p>운행 화면이 열려 있고 위치가 확인될 때 안내합니다. 배차 변경 시 다시 선택하세요. 교차로 좌우회전은 안내하지 않습니다.</p>
+        <p>버튼에 현재 상태가 표시됩니다. 누르면 켜짐과 꺼짐이 바뀝니다. 이 기기에서 기사·노선별로 선택을 기억합니다. 운행 화면을 열고 위치가 확인되면 안내합니다.</p>
+        <p>70-2번은 ‘교차로 음성’을 켜면 확인된 일부 교차로에서 진행 방향을 안내합니다. 차로 번호와 차로 변경은 안내하지 않습니다. 현장 표지와 신호를 우선하세요.</p>
+        <p>보호구역과 단속 카메라 안내는 ‘안전운전’을 따로 켜세요. 등록된 지점과 진행 방향이 맞을 때만 안내하며 실제 촬영 여부는 알 수 없습니다.</p>
         <button type="button" id="routeFilmButton" class="secondary">정차 중 사용법 영상 보기 · 36초</button>
         <small id="guideFilmStatus" role="status"></small>
       </article>`;
