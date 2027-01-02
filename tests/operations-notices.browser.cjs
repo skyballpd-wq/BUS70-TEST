@@ -39,6 +39,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   const calls=await page.evaluate(()=>noticeCalls.filter(b=>b.operation==='noticePublish'));assert.equal(calls.length,2);assert.equal(calls[0].requestId,calls[1].requestId,'lost response retry uses identical request ID');
   await page.evaluate(async()=>{
    currentRole='';currentIsManager=false;currentDriverId='D1';lastSchedule=null;
+   verifiedHistoryToken=authToken;verifiedHistoryId=currentDriverId;
    feed=[{id:'N1',kind:'NOTICE',title:'합성 긴급 공지',message:'합성 시험 내용',priority:'URGENT',createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),receivedAt:'',playedAt:'',acknowledgedAt:''}];
    Bus70Notices.start();await Bus70Notices.poll();
   });
@@ -53,7 +54,11 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium,webkit}=re
   // A callback from a previous session cannot mark a new session's playback.
   const oldId=await page.evaluate(()=>spoken[0].requestId);
   await page.evaluate(async()=>{Bus70Notices.reset();feed[0].playedAt='';feed[0].acknowledgedAt='';Bus70Notices.start();await Bus70Notices.poll();});
-  await page.locator('#noticeVoice').click();assert.notEqual(await page.evaluate(()=>spoken.at(-1).requestId),oldId);
+  // Same verified driver restores urgent audio without another press.
+  await page.locator('#noticeVoice[aria-pressed="true"]:enabled').waitFor({state:'visible',timeout:5000});
+  assert.match(await page.locator('#noticeVoice').innerText(),/ON 켜짐/);
+  assert.equal(await page.evaluate(()=>spoken.length),2);
+  assert.notEqual(await page.evaluate(()=>spoken.at(-1).requestId),oldId);
   const played=await page.evaluate(()=>noticeCalls.filter(b=>b.event==='PLAYED').length);
   await page.evaluate(id=>bus70OperationsNoticeResult({requestId:id,state:'DONE'}),oldId);assert.equal(await page.evaluate(()=>noticeCalls.filter(b=>b.event==='PLAYED').length),played);
   await page.evaluate(()=>bus70OperationsNoticeResult({requestId:spoken.at(-1).requestId,state:'FAILED'}));assert.equal(await page.evaluate(()=>noticeCalls.filter(b=>b.event==='PLAYED').length),played);
