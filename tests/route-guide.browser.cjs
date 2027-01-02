@@ -206,6 +206,23 @@ const {chromium,webkit}=require('playwright');
     assert.equal(warnings.on[0],'true');labelState(warnings.on[1],true);
     assert.equal(warnings.muted,true);
     assert.deepEqual(warnings.heard,['전방 어린이 보호구역 단속 카메라입니다.']);
+    // A bridge retry may return the previous value. Never leave a pending
+    // or failed visual label in place of the confirmed setting.
+    const boost=await page.evaluate(()=>{
+      const box=document.createElement('section');
+      box.innerHTML='<button id="driverSpeechBoost"></button><div id="driverSpeechBoostStatus"></div>';
+      const b=box.querySelector('button');
+      speechBoostEnabled=true;renderSpeechBoost(box);
+      speechBoostTimer=1;renderSpeechBoost(box);
+      const pending=b.getAttribute('aria-label');
+      speechBoostTimer=0;speechBoostEnabled=null;speechBoostFailed=true;renderSpeechBoost(box);
+      const failed=b.textContent;
+      speechBoostEnabled=true;speechBoostFailed=false;renderSpeechBoost(box);
+      speechBoostEnabled=null;
+      return [pending,failed,b.textContent,b.getAttribute('aria-pressed')];
+    });
+    assert.equal(boost[0],null);assert.match(boost[1],/다시 확인/);
+    labelState(boost[2],true);assert.equal(boost[3],'true');
     // Allow arming before a departure. No position-based speech before the live trip.
     await page.evaluate(()=>{
       lastSchedule.runLogs=[];

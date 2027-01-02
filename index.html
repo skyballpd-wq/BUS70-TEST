@@ -3515,6 +3515,7 @@
     if(!button||!status)return;
     const pending=Boolean(speechBoostTimer), known=speechBoostEnabled!==null;
     button.disabled=pending;
+    if(pending||speechBoostFailed){button.removeAttribute('aria-label');button.title='';}
     if(known)button.setAttribute('aria-pressed',String(speechBoostEnabled));
     else button.removeAttribute('aria-pressed');
     if(pending){
@@ -3590,8 +3591,9 @@
     const status=document.querySelector('#driverRoadSafety .road-safety-status');if(status)status.textContent=roadSafetyAudioReady?'시험음 재생 요청':'소리 재생을 확인할 수 없습니다';
   }
   async function enableRoadSafetyAudio(){
-    if(!historySession().verified||!routeGuideOwner(lastSchedule)||document.hidden)return;
-    const selected=!roadSafetySelected();
+    if(!historySession().verified||document.hidden)return;
+    const owner=authToken,selected=!roadSafetySelected();
+    if(selected&&!routeGuideOwner(lastSchedule))return;
     try{
       const key='bus70.safety.'+currentDriverId,value=selected?'Y':'N';
       localStorage.setItem(key,value);
@@ -3604,6 +3606,7 @@
     roadSafetyState={};
     if(!selected){if(!guideUtterance&&window.speechSynthesis?.speaking)window.speechSynthesis.cancel();roadSafetyAudioReady=false;}
     else if(!nativeRoadSafety())await testRoadSafetyAudio();
+    if(owner!==authToken||!historySession().verified)return;
     if(lastSchedule&&!lastSchedule.personalShared&&hasNativeLocationBridge()&&typeof nativeLocationBridge().syncTrackingSchedule==='function')nativeLocationBridge().syncTrackingSchedule(JSON.stringify(nativeSchedulePayload(lastSchedule)));
     updateDriverLiveDashboard();
   }
@@ -3672,7 +3675,7 @@
         dispatchId:d?.dispatch?.dispatchId||d?.dispatch?.id,trip:context?.trip.trip}};
     const result=Bus70RoadSafety.evaluate(input,roadSafetyState);roadSafetyState=result.state;
     const button=root.querySelector('#roadSafetyEnable');button.hidden=false;
-    button.disabled=!historySession().verified||!routeGuideOwner(d);
+    button.disabled=!historySession().verified||(!selected&&!routeGuideOwner(d));
     voiceButton(button,'안전운전',selected);
     const readiness=Bus70RoadSafety.readiness(input.data,input.scope.route,input.now);
     const count=readiness.cameraCount+readiness.schoolCount;
@@ -3719,7 +3722,7 @@
   function voiceButton(button,name,on,pending=false){
     const state=pending?"확인 중":on?"✓ ON · 켜짐":"OFF · 꺼짐";
     const title=name+" "+state;
-    if(button.getAttribute("aria-label")!==title){
+    if(button.getAttribute("aria-label")!==title||!button.querySelector(".voice-state")){
       button.replaceChildren(el("span",name),el("span",state,"voice-state"));
       button.setAttribute("aria-label",title);
     }
@@ -3891,7 +3894,7 @@
     if(guideUtterance?.order>0&&guideUtterance.order!==order)stopRouteSpeech();
     for(const [button,kind,on] of [[btn,"정류장",guideStops],[turn,"교차로",guideTurns]]){
       if(!button)continue;
-      button.disabled=!v.available||!guidePref||guidePref.pending||(button===turn&&!supported);
+      button.disabled=!v.available||!guidePref||guidePref.pending||(button===turn&&!supported&&!on);
       voiceButton(button,kind+" 음성",on,guidePref?.pending);
     }
     const help=document.getElementById("routeVoiceHelp");
@@ -3925,8 +3928,9 @@
       button.onclick=()=>{
         const v=routeGuideVoiceState(lastSchedule,Date.now());
         if(!v.available||!button.isConnected||document.hidden||v.owner!==routeGuideOwner(data))return;
-        if(guidePref?.owner!==v.owner||guidePref.token!==authToken||guidePref.pending||
-           (kind==="교차로"&&!globalThis.BusRouteTurns?.supported(lastSchedule)))return;
+        if(guidePref?.owner!==v.owner||guidePref.token!==authToken||guidePref.pending)return;
+        const wasOn=kind==="정류장"?guideStops:guideTurns;
+        if(!wasOn&&kind==="교차로"&&!globalThis.BusRouteTurns?.supported(lastSchedule))return;
         stopRouteSpeech();guideAudioFailed=false;
         const on=kind==="정류장"?(guideStops=!guideStops):(guideTurns=!guideTurns);
         guideOptIn=guideStops||guideTurns?v.owner:"";
