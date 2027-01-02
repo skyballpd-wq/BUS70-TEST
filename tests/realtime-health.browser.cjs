@@ -10,6 +10,7 @@ const trip={trip:5,startTime:'10:00',startPlace:'합성기점',endPlace:'합성�
 let lastSchedule={ok:true,temporalState:'CURRENT',route:'5',trips:[trip],dispatch:{seq:2},vehicle:{displayNo:'가상1234'},routeProfile:{stops:[]}},activeTripIndex=0,followCurrentTrip=true,currentRoute='5';
 let nativeArrivalEstimate=null;
 const driverAssignmentBinding=()=>({});
+const historySession=()=>({verified:false});
 let context={trip,index:0,log,state:'출발 확인 중',action:'5탕 도착'};
 let liveFleet={positions:[],crossCheck:{available:false,message:'차량정보 연결 확인 필요',error:'GBIS_HTTP_503'}},currentNavigation={waiting:true,configured:false,reason:'차량 출발 확인 중'};
 let lastDriverPosition={coords:{latitude:37,longitude:127,accuracy:6,speed:6},timestamp:Date.now()};
@@ -29,6 +30,7 @@ renderDriverLiveDashboard(document.getElementById('test-root'),lastSchedule);upd
 </script>`;
 (async()=>{const browser=await (process.env.BROWSER_ENGINE==='webkit'?webkit.launch({headless:true}):chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']}));try{
  for(const width of [320,360,412]){const page=await browser.newPage({viewport:{width,height:900}});let errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setContent(fixture);assert.deepEqual(errors,[]);
+ assert.equal(await page.locator('#roadSafetyEnable').isDisabled(),true,'no activation before login verification');
  assert.match(await page.locator('#driverLiveState').textContent(),/차량 확인 불가/);
  assert.match(await page.locator('#driverLiveSpeed').textContent(),/km\/h/,'fresh GPS speed stays visible during API outage');
  assert.match(await page.locator('#locationStatus').textContent(),/GPS 수신 중/);
