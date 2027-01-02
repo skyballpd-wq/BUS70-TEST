@@ -12,6 +12,10 @@
   }
   const positiveInt=v=>number(v)&&Number.isSafeInteger(Number(v))&&Number(v)>0;
   const minuteOfDay=v=>number(v)&&Number.isInteger(Number(v))&&Number(v)>=0&&Number(v)<1440;
+  const cameraRoutes=new Set(['5','23','70','70-2']);
+  // Route-local dispatch and camera IDs can overlap. Keep evidence and
+  // cooldowns local to this driver, assignment, vehicle and trip in memory.
+  const dutyKey=s=>JSON.stringify([s.route,s.date,s.dispatchId,s.driverId,s.vehicleId,Number(s.trip)]);
   function verified(z,route,today){
     return Boolean(z&&z.verified===true&&typeof z.id==='string'&&z.id.trim()&&
       ['SCHOOL','CAMERA'].includes(z.type)&&z.positionBasis!=='FACILITY_POINT'&&
@@ -68,7 +72,7 @@
     const {result,zones}=coverage(input.data,scope.route,now);
     if(!zones.length){out.status=result.message;return out;}
     if(!p||!number(p.timestamp)||now-p.timestamp>6000||p.timestamp>now||!number(c.accuracy)||c.accuracy<0||c.accuracy>30||!number(c.speed)||c.speed<0||c.speed>55||(number(c.speedAccuracy)&&c.speedAccuracy>2.5)||!number(c.latitude)||Math.abs(c.latitude)>90||!number(c.longitude)||Math.abs(c.longitude)>180||heading===null||!nav?.configured||nav.retained||!positiveInt(input.stopOrder)){out.status='안전경고 GPS 확인 중';return out;}
-    const scopeKey=[scope.route,scope.date,scope.dispatchId,scope.trip].join('|');
+    const scopeKey=dutyKey(scope);
     if(state.scopeKey!==scopeKey)state={scopeKey,notices:{}};
     out.state=state;out.status='안전구간 감시 중';
     const here={lat:Number(c.latitude),lng:Number(c.longitude)},speed=Number(c.speed)*3.6;
@@ -100,9 +104,11 @@
       previous=null;
       const {scope,position:p,navigation:nav,data,stopOrder,now}=input||{};
       const c=p?.coords;
-      if(!input?.active||scope?.route!=='70-2'||!validDate(scope.date)||!scope.dispatchId||
+      if(!input?.active||input.conflict||!cameraRoutes.has(scope?.route)||!validDate(scope.date)||!scope.dispatchId||
         !positiveInt(scope.trip)||data?.available!==true||typeof speak!=='function'||
-        !nav?.configured||nav.waiting||nav.retained||!positiveInt(stopOrder)||!c||
+        !nav?.configured||nav.waiting||nav.retained||nav.conflict||!positiveInt(stopOrder)||!c||
+        nav.trip!==Number(scope.trip)||!['GPS','GPS_GBIS'].includes(nav.matchSource)||
+        (nav.route!=null&&nav.route!==scope.route)||(data.route!=null&&data.route!==scope.route)||
         !Number.isFinite(now)||!Number.isFinite(p.timestamp)||nav.timestamp!==p.timestamp||
         now<p.timestamp||now-p.timestamp>4000||!Number.isFinite(c.heading)||c.heading<0||c.heading>=360||
         !Number.isFinite(c.accuracy)||c.accuracy<0||c.accuracy>25||
@@ -135,12 +141,13 @@
       }
       if(!best)return false;
       const {z,d}=best;
-      const key=JSON.stringify([scope.date,scope.dispatchId,Number(scope.trip),z.id]);
+      const key=JSON.stringify([dutyKey(scope),z.id]);
       if(announced.has(key))return false;
       const at=p.timestamp;
       if(prior?.key===key&&at===prior.at){previous=prior;return false;}
-      previous={at,key,d,order:Number(stopOrder),speed:c.speed,lat:z.lat,lng:z.lng};
-      if(prior?.key!==key||prior.lat!==z.lat||prior.lng!==z.lng||stopOrder<prior.order||stopOrder-prior.order>1)return false;
+      const definition=JSON.stringify([z.lat,z.lng,z.bearing,z.stopOrder,z.name,z.verifiedAt]);
+      previous={at,key,d,order:Number(stopOrder),speed:c.speed,definition};
+      if(prior?.key!==key||prior.definition!==definition||stopOrder<prior.order||stopOrder-prior.order>1)return false;
       const dt=(at-prior.at)/1000,progress=prior.d-d;
       if(dt<.5||dt>6||progress<4||progress>Math.max(c.speed,prior.speed)*dt+15)return false;
       const message=/어린이\s*보호\s*구역/.test(String(z.name||''))?

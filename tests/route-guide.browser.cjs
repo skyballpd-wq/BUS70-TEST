@@ -63,16 +63,25 @@ const {chromium,webkit}=require('playwright');
     const speech=()=>page.evaluate(()=>spoken.filter(m=>!m.endsWith('안내를 켰습니다.')));
     const fix=async n=>{await page.clock.fastForward(6000);await page.evaluate(n=>fix(n),n);};
     const btn=page.locator('#routeVoiceToggle');
-    const direction=page.locator('#routeDirectionToggle');
+    const turns=page.locator('#routeTurnToggle');
+    const noDirection=async()=>{
+      assert.equal(await page.locator('#routeDirectionToggle').count(),0);
+      assert.equal(await page.getByRole('button',{name:/방면.*음성/}).count(),0);
+    };
     const ready=()=>page.locator('#routeVoiceToggle:enabled').waitFor({state:'visible',timeout:4000});
     const verify=async()=>{
       await page.evaluate(()=>{verifiedHistoryToken=authToken;verifiedHistoryId=currentDriverId;refreshRouteGuide();});
       await ready();
       assert.equal(await page.evaluate(()=>document.hidden),false);
     };
+    const labelState=(text,on)=>{
+      assert.match(text,on?/켜짐/:/꺼짐/);
+      assert.match(text,on?/\bON\b/i:/\bOFF\b/i);
+      assert.doesNotMatch(text,on?/꺼짐|\bOFF\b/i:/켜짐|\bON\b/i);
+    };
     const state=async(button,on)=>{
-      await button.and(page.locator('[aria-pressed="'+on+'"]')).waitFor({state:'visible',timeout:4000});
-      assert.match(await button.innerText(),on?/켜짐|\bON\b/i:/꺼짐|\bOFF\b/i);
+      await button.and(page.locator('[aria-pressed="'+on+'"]')).filter({hasText:on?/켜짐/:/꺼짐/}).waitFor({state:'visible',timeout:4000});
+      labelState(await button.innerText(),on);
     };
     const stored=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
     assert.equal(await btn.getAttribute('aria-pressed'),'false');
@@ -82,9 +91,10 @@ const {chromium,webkit}=require('playwright');
     await fix(1);await fix(2);assert.deepEqual(await speech(),[]);
     const prior=await stored();
     await btn.click();assert.deepEqual(await page.evaluate(()=>spoken),['정류장 안내를 켰습니다.']);
-    await state(btn,true);await state(direction,false);
+    await state(btn,true);await noDirection();
     await fix(2);await fix(3);
     assert.match((await speech())[0],/가상정류장4/);
+    assert.doesNotMatch((await speech())[0],/방면/);
     await page.locator('.route-guide summary').first().click();
     await page.evaluate(()=>renderSchedule(false));
     assert.equal(await page.locator('.route-guide details[open]').count(),1);
@@ -99,8 +109,12 @@ const {chromium,webkit}=require('playwright');
     const written=Object.entries(await stored()).filter(([k,v])=>v!==prior[k]);
     assert.ok(written.length>0);
     assert.doesNotMatch(JSON.stringify(written),/mock|synthetic|가상승무원|가상정류장|2030-01-01|22:10/);
+    const choiceKey=written.find(([key])=>key.startsWith('bus70.routeVoice.v1.'))?.[0];
+    assert.ok(choiceKey);
     await page.evaluate(()=>{fixture(false);});
-    await state(btn,true);await state(direction,false);
+    await state(btn,true);await noDirection();
+    await state(turns,false);
+    assert.equal(await turns.isEnabled(),false,'an unverified junction profile cannot arm direction cues');
     assert.equal(await page.locator('.driver-live-primary .route-guide').count(),0);
     assert.equal(await page.locator('.driver-live-secondary .route-guide').count(),1);
     await fix(2);await fix(3);assert.equal((await speech()).length,3);
@@ -133,29 +147,30 @@ const {chromium,webkit}=require('playwright');
     const finish=()=>page.evaluate(()=>bus70OperationsNoticeResult({requestId:nativeLines.at(-1).requestId,state:'DONE'}));
     await ready();
     assert.equal(await btn.isEnabled(),true);
-    assert.equal(await direction.isEnabled(),true);
-    await direction.click();assert.deepEqual(await messages(),['방면 안내를 켰습니다.']);await finish();
+    await noDirection();
+    assert.equal(await turns.isEnabled(),false);
     assert.equal(await btn.getAttribute('aria-pressed'),'false');
     await fix(1);await fix(2);
-    assert.equal((await messages()).at(-1),'가상회차 방면입니다.');await finish();
-    await btn.click();await finish();
-    await fix(3);
-    assert.match((await messages()).at(-1),/가상회차 방면.*가상정류장4/);
+    assert.deepEqual(await messages(),[]);
+    await btn.click();assert.deepEqual(await messages(),['정류장 안내를 켰습니다.']);await finish();
+    await fix(2);await fix(3);
+    assert.match((await messages()).at(-1),/가상정류장4/);
     await finish();await fix(4);await finish();await fix(5);
-    assert.match((await messages()).at(-1),/회차 후 가상종점 방면.*가상정류장7/);
+    assert.match((await messages()).at(-1),/가상정류장7/);
+    assert.doesNotMatch((await messages()).join(' '),/방면/);
     assert.equal(await page.evaluate(()=>nativeLines.every(x=>x.driverId===voiceOwner&&x.requestId.startsWith('GUIDE-'))),true);
     await page.evaluate(()=>{lastSchedule.dispatch.dispatchId='mock-replacement';renderSchedule(false);});
     assert.equal(await page.evaluate(()=>nativeStops),1);
-    await state(direction,true);await state(btn,true);
+    await state(turns,false);await state(btn,true);
     await finish();
     await page.evaluate(()=>{driverAlertSettings.voice=false;refreshRouteGuide();});
     assert.equal(await btn.isEnabled(),false);
     await page.evaluate(()=>{driverAlertSettings.voice=true;refreshRouteGuide();});
     await ready();
     assert.equal(await btn.isEnabled(),true);
-    await state(btn,true);await state(direction,true);
-    await direction.click();await btn.click();
-    await state(btn,false);await state(direction,false);
+    await state(btn,true);await state(turns,false);
+    await btn.click();
+    await state(btn,false);await state(turns,false);
     // Camera labels have their own switch and use the verified WebView
     // bridge. A near-field speed warning remains the native service's job.
     const warnings=await page.evaluate(()=>{
@@ -173,7 +188,8 @@ const {chromium,webkit}=require('playwright');
         lastDriverPosition={timestamp,coords:{accuracy:7,speed:9,heading:0,latitude:37-m/111200,longitude:127}};
         const nav={timestamp,trip:1,configured:true,matchSource:'GPS',path:{stops:[{order:2}]},matchedIndex:0};
         updateRoadSafety({trip:{trip:1},log:{actualStart:'22:10'}},nav,true);
-        return document.getElementById('roadSafetyEnable').getAttribute('aria-pressed');
+        const button=document.getElementById('roadSafetyEnable');
+        return [button.getAttribute('aria-pressed'),button.innerText];
       }
       localStorage.setItem(key,'N');
       const off=approach(310,-3500);approach(290,-2500);
@@ -186,7 +202,10 @@ const {chromium,webkit}=require('playwright');
       nativeAppVersion=oldApp;locationTrackingActive=oldTracking;lastDriverPosition=oldFix;
       return {off,on,muted,heard};
     });
-    assert.deepEqual(warnings,{off:'false',on:'true',muted:true,heard:['전방 어린이 보호구역 단속 카메라입니다.']});
+    assert.equal(warnings.off[0],'false');labelState(warnings.off[1],false);
+    assert.equal(warnings.on[0],'true');labelState(warnings.on[1],true);
+    assert.equal(warnings.muted,true);
+    assert.deepEqual(warnings.heard,['전방 어린이 보호구역 단속 카메라입니다.']);
     // Allow arming before a departure. No position-based speech before the live trip.
     await page.evaluate(()=>{
       lastSchedule.runLogs=[];
@@ -200,7 +219,8 @@ const {chromium,webkit}=require('playwright');
     assert.equal(await btn.isVisible(),false);
     // Driver notice remains in the verified inbox across refreshes, without autoplay.
     assert.ok(await page.locator('#routeVoiceBulletin').isVisible());
-    assert.match(await page.locator('#routeVoiceBulletin').innerText(),/70번 양성기사/);
+    assert.match(await page.locator('#routeVoiceBulletin').innerText(),/교차로/);
+    assert.doesNotMatch(await page.locator('#routeVoiceBulletin').innerText(),/방면 음성/);
     assert.equal(await page.locator('#routeVoiceBulletin video').count(),0);
     for(const route of ['5','23','70']){
       await page.evaluate(route=>{
@@ -217,13 +237,16 @@ const {chromium,webkit}=require('playwright');
       await ready();
       assert.equal(await btn.isEnabled(),true);
       assert.equal(await btn.getAttribute('aria-pressed'),'false');
-      assert.equal(await direction.getAttribute('aria-pressed'),'false');
+      await noDirection();
+      await state(turns,false);
+      assert.equal(await turns.isEnabled(),false);
       assert.equal(await page.locator('.route-guide>strong').first().innerText(),route+'번 정류장 안내');
-      await direction.click();await finish();await btn.click();await finish();
+      await btn.click();await finish();await state(btn,true);
       await fix(2);await fix(3);
-      assert.match((await messages()).at(-1),/가상회차 방면.*가상정류장4/);await finish();
+      assert.match((await messages()).at(-1),/가상정류장4/);await finish();
       await fix(5);
-      assert.match((await messages()).at(-1),/회차 후 가상차고지 방면.*가상정류장7/);await finish();
+      assert.match((await messages()).at(-1),/가상정류장7/);await finish();
+      assert.doesNotMatch((await messages()).join(' '),/방면/);
     }
     // Test the training clip control without any external media transfer.
     await page.evaluate(()=>{
@@ -254,27 +277,69 @@ const {chromium,webkit}=require('playwright');
       await verify();
     };
     await reopen('mock','refreshed-session');
-    await state(btn,true);await state(direction,false);
+    await state(btn,true);await noDirection();
     assert.deepEqual(await page.evaluate(()=>spoken),[]);
     await fix(1);await fix(2);
     assert.match((await speech())[0],/가상정류장3/);
-    await btn.click();await direction.click();
-    await state(btn,false);await state(direction,true);
+    await btn.click();await state(btn,false);
     await fix(3);
     await page.evaluate(()=>showLoginScreen());
-    await reopen('other-driver','other-session');
+
+    // An old preference for direction alone may not opt anyone in to
+    // stop announcements or junctions. Other legacy choices survive.
+    const legacy=mask=>page.evaluate(([key,mask])=>localStorage.setItem(key,String(mask)),[choiceKey,mask]);
+    await legacy(2);
+    await reopen('mock','old-direction');
     await fix(1);await fix(2);
-    await state(btn,false);await state(direction,false);
+    await state(btn,false);await noDirection();
+    assert.deepEqual(await page.evaluate(()=>spoken),[]);
+    await legacy(3);
+    await reopen('mock','old-direction-plus-stops');
+    await state(btn,true);await fix(1);await fix(2);
+    assert.match((await speech())[0],/가상정류장3/);
+    assert.doesNotMatch((await speech()).join(' '),/방면/);
+
+    // Isolate UI persistence from real-world turn geometry. Only a fictional
+    // official assignment gets the stub. No position or cue is supplied.
+    const mockJunctions=async()=>{
+      await page.evaluate(()=>{
+        const supported=BusRouteTurns.supported;
+        window.BusRouteTurns={...BusRouteTurns,supported:d=>
+          (d?.dispatch?.dispatchId==='mock-d'&&!d.personalShared)||supported(d)};
+        fixture(false);
+      });
+      await ready();await noDirection();
+      assert.equal(await turns.isEnabled(),true);
+    };
+    await mockJunctions();
+    await state(turns,false);await turns.click();await state(turns,true);
+    await state(btn,true);
+    assert.equal((await stored())[choiceKey],'5');
+    await page.evaluate(()=>renderSchedule(false));
+    await state(turns,true);
+    await page.evaluate(()=>showLoginScreen());
+    await reopen('other-driver','other-session');
+    await mockJunctions();
+    await state(btn,false);await state(turns,false);
+    await fix(1);await fix(2);
     assert.deepEqual(await page.evaluate(()=>spoken),[]);
     await page.evaluate(()=>showLoginScreen());
     await reopen('mock','next-session');
-    await state(btn,false);await state(direction,true);
+    await mockJunctions();
+    await state(btn,true);await state(turns,true);
+    assert.deepEqual(await page.evaluate(()=>spoken),[]);
+    await btn.click();await state(btn,false);await state(turns,true);
+    assert.equal((await stored())[choiceKey],'4');
+    await reopen('mock','junctions-only');
+    await mockJunctions();
+    await state(btn,false);await state(turns,true);
     await fix(1);await fix(2);
-    assert.deepEqual(await page.evaluate(()=>spoken),['가상회차 방면입니다.']);
-    await direction.click();await state(direction,false);
+    assert.deepEqual(await page.evaluate(()=>spoken),[]);
+    await turns.click();await state(turns,false);
     await reopen('mock','final-session');
+    await mockJunctions();
     await fix(1);await fix(2);
-    await state(btn,false);await state(direction,false);
+    await state(btn,false);await state(turns,false);
     assert.deepEqual(await page.evaluate(()=>spoken),[]);
     assert.deepEqual(errors,[]);
     console.log('Route guide: per-driver and route preferences, reload, opt-in, native, personal/official, cross-midnight, stale, priority, scope, narrow layout and legacy checks passed.');
