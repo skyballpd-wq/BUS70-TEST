@@ -10,14 +10,14 @@ function setup(){
   let serial=0;
   const element=()=>({
     addEventListener(name,fn){this[name]=fn;},
-    append(){},replaceChildren(){},remove(){},classList:{toggle(){}}
+    setAttribute(){},append(){},replaceChildren(){},remove(){},classList:{toggle(){}}
   });
   const document=Object.assign(element(),{
     hidden:false,querySelector:()=>null,
     getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},
     createElement:element
   });
-  const user={driverId:'mock-1',token:'mock-token',role:''};
+  const user={verified:true,driverId:'mock-1',token:'mock-token',role:''};
   const bridge={
     setOperationsNoticeSession(id){calls.push({bind:id});},
     stopOperationsNotice(){calls.push({stop:true});},

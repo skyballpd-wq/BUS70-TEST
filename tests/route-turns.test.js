@@ -102,7 +102,7 @@ test('verified partial-trip GPS and corroborated fixes use route-wide stop order
   const a=routeFix(),b=routeFix(128,4),cue=create([pivot]);
   b.gps.nav.matchSource='GPS_GBIS';
   assert.equal(supported(a.data),true);
-  assert.deepEqual(a.read(),sample(160));
+  assert.deepEqual(a.read(),{...sample(160),route:'70-2'});
   assert.equal(cue(a.read()),null);
   assert.equal(cue(b.read())?.id,pivot.id);
   b.gps.nav.returnConfirmed=true;
@@ -185,4 +185,23 @@ test('an intervening stop is explicitly announced only while it remains ahead',(
   const late=create([before]);
   late(sample(160));
   assert.equal(late(sample(128,4)),null);
+});
+
+test('route-specific maneuver cannot fire on a shared approach with a different exit',()=>{
+  const cue=create([{...pivot,route:'23',exit:'905'}]);
+  const fix=(m,t,route,exit)=>sample(m,t,{route,exit});
+  for(const [route,exit] of [['70','905'],['23','906'],['23',undefined],[undefined,'905']]){
+    assert.equal(cue(fix(160,0,route,exit)),null);
+    assert.equal(cue(fix(128,4,route,exit)),null);
+  }
+  assert.equal(cue(fix(160,8,'23','905')),null);
+  assert.match(cue(fix(128,12,'23','905')).message,/우회전/);
+});
+
+test('location-only points never announce straight, a lane, or a turn',()=>{
+  const cue=create([{...pivot,route:'5',outbound:null}]);
+  cue(sample(160,0,{route:'5'}));
+  const result=cue(sample(128,4,{route:'5'}));
+  assert.equal(result.message,'전방 가상사거리입니다.');
+  assert.equal(cue(sample(96,8,{route:'5'})),null);
 });

@@ -964,16 +964,26 @@
 <link rel="stylesheet" href="./maintenance-board.css?v=895">
   <link rel="stylesheet" href="./manager-photo-panel.css?v=8924">
 <style>
-  .driver-mode #driverRoadSafety #roadSafetyEnable[aria-pressed],
+  .driver-mode #driverRoadSafety button {align-self:stretch;height:auto;min-height:54px}
+  .driver-mode #driverRoadSafety button[aria-pressed],
+  .driver-mode #noticeVoice[aria-pressed],
   .driver-mode .route-guide-panel .rg-voice button[aria-pressed] {
-    color:#24445b;background:#edf2f6;border:1px solid #8195a3;font-weight:700;min-height:44px
+    color:#2c4457;background:#f3f6f9;border:2px solid #8595a5;font-weight:750;
+    padding:6px;min-width:0;min-height:54px;height:auto;white-space:normal;line-height:1.28;
+    font-size:15px;word-break:keep-all;overflow-wrap:anywhere
   }
-  .driver-mode #driverRoadSafety #roadSafetyEnable[aria-pressed=true],
+  .driver-mode #driverRoadSafety button[aria-pressed=true],
+  .driver-mode #noticeVoice[aria-pressed=true],
   .driver-mode .route-guide-panel .rg-voice button[aria-pressed=true] {
-    color:white;background:#006b60;border:1px solid #005347
+    color:white;background:#006658;border-color:#004b40
   }
-  .driver-mode .route-guide-panel .rg-voice button[aria-pressed]:disabled {color:#47586b;background:#e2e8ef}
-  .driver-mode .route-guide-panel #routeVoiceStatus {flex:1 1 100%;line-height:1.55}
+  .driver-mode .route-guide-panel .rg-voice button[aria-pressed] {flex:1 1 105px}
+  .driver-mode .route-guide-panel .rg-voice button[aria-pressed]:disabled {
+    border-style:dashed;color:#455969;background:#edf1f4
+  }
+  .driver-mode .voice-state {display:block;font-size:14px;font-weight:850;letter-spacing:0}
+  .driver-mode .route-guide-panel #routeVoiceStatus {flex:1 1 100%;line-height:1.5;font-size:14px}
+  .driver-mode .route-guide-panel #routeVoiceHelp {order:1;background:#edf2f6;color:#20405a}
 </style>
 </head>
 
@@ -1521,7 +1531,7 @@
   </main>
 
   <footer id="footerBrand" class="footer">
-    소신여객 통합 운행관리 TEST · v89.51
+    소신여객 통합 운행관리 TEST · v89.52
   </footer>
 
 </div>
@@ -1539,14 +1549,14 @@
 <script src="./device-status.js?v=8946"></script>
 <script src="./driver-signup.js?v=8945"></script>
 <script src="./manager-replacement.js?v=8821"></script>
-<script src="./operations-notices.js?v=8951"></script>
+<script src="./operations-notices.js?v=8952"></script>
 <script src="./maintenance-board.js?v=895"></script>
 <script src="./field-inspection.js?v=8941"></script>
 <script src="./field-scan.js?v=8941"></script>
 <script src="./field-voice.js?v=8941"></script>
 <script src="./field-sources.js?v=8941"></script>
-<script src="./route-guide.js?v=8951"></script>
-<script src="./route-turns.js?v=8951"></script>
+<script src="./route-guide.js?v=8952"></script>
+<script src="./route-turns.js?v=8952"></script>
 <script src="./field-plan.js?v=8941"></script>
 <script src="./field-office.js?v=8941"></script>
 <script src="./field-staff.js?v=8941"></script>
@@ -1564,7 +1574,7 @@
 <script src="./manager-gap-alerts.js?v=898"></script>
 <script src="./manager-live.js?v=8928"></script>
 <script src="./driver-viewport.js?v=8913"></script>
-<script src="./road-safety.js?v=8951"></script>
+<script src="./road-safety.js?v=8952"></script>
 <script src="./driver-outbox.js?v=896"></script>
 <link rel="stylesheet" href="./driver-history.css?v=8948">
 <script src="./driver-history.js?v=8948"></script>
@@ -1803,7 +1813,7 @@
     document.getElementById("appRouteLabel").textContent=key&&key!=="ALL"?"소신여객 "+brand:"소신여객 통합운행";
     document.getElementById("appTitle").textContent=key&&key!=="ALL"?"BUS "+key:"운행관리";
     document.getElementById("appSubtitle").textContent=role==="MASTER"?"마스터 통합관리 TEST":role==="MANAGER"?"소장 노선별 배차관리 TEST":role==="CENTER"?"정비소 차량관리 TEST":"기사 운행관리 TEST";
-    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.51";
+    document.getElementById("footerBrand").textContent="소신여객 "+brand+" 운행관리 TEST · v89.52";
   }
   // BUS70 운행일은 달력 자정이 아니라 03:30에 바뀝니다.
   // 자정 이후 마지막 운행이 끝나는 02:30까지는 전날 운행일이며,
@@ -3506,6 +3516,7 @@
     if(!button||!status)return;
     const pending=Boolean(speechBoostTimer), known=speechBoostEnabled!==null;
     button.disabled=pending;
+    if(pending||speechBoostFailed){button.removeAttribute('aria-label');button.title='';}
     if(known)button.setAttribute('aria-pressed',String(speechBoostEnabled));
     else button.removeAttribute('aria-pressed');
     if(pending){
@@ -3515,7 +3526,7 @@
       button.textContent='설정 다시 확인';
       status.textContent='음성 강조 설정을 확인하지 못했습니다. 다시 확인해 주세요.';
     }else{
-      button.textContent=speechBoostEnabled?'음성 강조 켜짐':'음성 강조 꺼짐';
+      voiceButton(button,'음성 강조',speechBoostEnabled);
       status.textContent=speechBoostEnabled?'현재 설정 · 음성 강조 켜짐. 지원 기기에서 다음 음성부터 적용됩니다.':
         '현재 설정 · 음성 강조 꺼짐. 다음 음성은 기본 음량으로 재생됩니다.';
     }
@@ -3581,14 +3592,22 @@
     const status=document.querySelector('#driverRoadSafety .road-safety-status');if(status)status.textContent=roadSafetyAudioReady?'시험음 재생 요청':'소리 재생을 확인할 수 없습니다';
   }
   async function enableRoadSafetyAudio(){
-    const selected=!roadSafetySelected();
-    try{localStorage.setItem('bus70.safety.'+currentDriverId,selected?'Y':'N');safetyStorageFailed=false;}
+    if(!historySession().verified||document.hidden)return;
+    const owner=authToken,selected=!roadSafetySelected();
+    if(selected&&!routeGuideOwner(lastSchedule))return;
+    try{
+      const key='bus70.safety.'+currentDriverId,value=selected?'Y':'N';
+      localStorage.setItem(key,value);
+      if(localStorage.getItem(key)!==value)throw Error();
+      safetyStorageFailed=false;
+    }
     catch(ignore){safetyStorageFailed=true;updateDriverLiveDashboard();return;}
     safetySpeechFailed=false;
     if(!selected)stopCameraCue();
     roadSafetyState={};
     if(!selected){if(!guideUtterance&&window.speechSynthesis?.speaking)window.speechSynthesis.cancel();roadSafetyAudioReady=false;}
     else if(!nativeRoadSafety())await testRoadSafetyAudio();
+    if(owner!==authToken||!historySession().verified)return;
     if(lastSchedule&&!lastSchedule.personalShared&&hasNativeLocationBridge()&&typeof nativeLocationBridge().syncTrackingSchedule==='function')nativeLocationBridge().syncTrackingSchedule(JSON.stringify(nativeSchedulePayload(lastSchedule)));
     updateDriverLiveDashboard();
   }
@@ -3653,9 +3672,11 @@
       now:Date.now(),position:lastDriverPosition,navigation,data:d?.roadSafety,
       stopOrder:navigation.path?.stops?.[navigation.matchedIndex]?.order,
       scope:{route:String(d?.route||''),date:document.getElementById('workDate').value,
+        driverId:currentDriverId,vehicleId:driverAssignmentBinding(d).vehicleId,
         dispatchId:d?.dispatch?.dispatchId||d?.dispatch?.id,trip:context?.trip.trip}};
     const result=Bus70RoadSafety.evaluate(input,roadSafetyState);roadSafetyState=result.state;
     const button=root.querySelector('#roadSafetyEnable');button.hidden=false;
+    button.disabled=!historySession().verified||(!selected&&!routeGuideOwner(d));
     voiceButton(button,'안전운전',selected);
     const readiness=Bus70RoadSafety.readiness(input.data,input.scope.route,input.now);
     const count=readiness.cameraCount+readiness.schoolCount;
@@ -3664,15 +3685,15 @@
         '운행 화면 음성':'음성 미지원';
     const status=root.querySelector('.road-safety-status');
     status.textContent=safetyStorageFailed?'선택 저장 불가 · 설정 확인 필요':
-      !selected?'안전운전 안내 꺼짐 · 누르면 켜집니다':!readiness.ready?readiness.message:
-        result.status+' · '+count+'곳 · '+channel;
+      !selected?'안전운전 안내 꺼짐 · OFF':!readiness.ready?'ON · '+readiness.message:
+        result.status+' · ON · '+count+'곳 · '+channel;
     root.classList.toggle('warning',Boolean(selected&&result.warning?.overspeed));
     if(result.notify&&selected&&!native){
       speakDriverNotice('VERIFIED_ZONE',0,result.message,()=>Bus70RoadSafety.notified(result,Date.now()));
     }
     // Android owns the near-field speed warning even in the background.
     // The foreground adds only a verified camera label with enough lead time.
-    const canCheck=native&&input.active&&input.scope.route==='70-2'&&!d.personalShared&&
+    const canCheck=native&&input.active&&['5','23','70','70-2'].includes(input.scope.route)&&!d.personalShared&&
       navigation.trip===Number(input.scope.trip)&&['GPS','GPS_GBIS'].includes(navigation.matchSource)&&
       !document.hidden&&!document.getElementById('schedulePanel').hidden&&historySession().verified&&
       routeGuideOwner(d)&&!scheduleRefreshError&&input.now>=scheduleRefreshedAt&&input.now-scheduleRefreshedAt<=120000&&
@@ -3696,14 +3717,18 @@
   }
   // Only a preference mask persists. A restored choice cannot authorize an
   // assignment, supply a position or bypass the live session and audio gates.
-  let guideOptIn="",guideStops=false,guideDirection=false,guideTurns=false;
+  let guideOptIn="",guideStops=false,guideTurns=false;
   let guideUtterance=null,guideAudioFailed=false,guidePref=null;
   const routeTurnCheck=globalThis.BusRouteTurns?.create();
-  function voiceButton(button,name,on){
-    const title=name+" "+(on?"켜짐":"꺼짐");
-    if(button.textContent!==title)button.textContent=title;
+  function voiceButton(button,name,on,pending=false){
+    const state=pending?"확인 중":on?"✓ ON · 켜짐":"OFF · 꺼짐";
+    const title=name+" "+state;
+    if(button.getAttribute("aria-label")!==title||!button.querySelector(".voice-state")){
+      button.replaceChildren(el("span",name),el("span",state,"voice-state"));
+      button.setAttribute("aria-label",title);
+    }
     button.setAttribute("aria-pressed",String(on));
-    button.title=title+" · 누르면 "+(on?"꺼집니다":"켜집니다");
+    button.title=title+(button.disabled?"":" · 누르면 "+(on?"꺼집니다":"켜집니다"));
   }
   function bindGuide(d,v){
     if(!v.day||!historySession().verified){clearGuideChoice();return;}
@@ -3718,8 +3743,9 @@
         p.key="bus70.routeVoice.v1."+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
         const raw=localStorage.getItem(p.key);
         const mask=/^[0-7]$/.test(raw)?Number(raw):0;
-        guideStops=!!(mask&1);guideDirection=!!(mask&2);guideTurns=d.route==="70-2"&&!!(mask&4);
-        guideOptIn=guideStops||guideDirection||guideTurns?p.owner:"";
+        // Bit 2 belonged to the retired destination toggle. Never reinterpret it.
+        guideStops=!!(mask&1);guideTurns=!!(mask&4);
+        guideOptIn=guideStops||guideTurns?p.owner:"";
       }catch(ignore){p.key="";}
       finally{
         p.pending=false;
@@ -3730,7 +3756,7 @@
   function saveGuideChoice(){
     if(!guidePref?.key)return;
     try{
-      const mask=Number(guideStops)+2*Number(guideDirection)+4*Number(guideTurns);
+      const mask=Number(guideStops)+4*Number(guideTurns);
       localStorage.setItem(guidePref.key,String(mask));
       if(localStorage.getItem(guidePref.key)!==String(mask))throw Error();
     }catch(ignore){guidePref.key="";}
@@ -3744,7 +3770,7 @@
     else if(active.started&&window.speechSynthesis?.speaking&&!window.speechSynthesis.pending)window.speechSynthesis.cancel();
   }
   function clearGuideChoice(){
-    guideOptIn="";guideStops=guideDirection=guideTurns=guideAudioFailed=false;
+    guideOptIn="";guideStops=guideTurns=guideAudioFailed=false;
     guidePref=null;
     routeTurnCheck?.(null);
     stopRouteSpeech();
@@ -3841,8 +3867,8 @@
     return {nav,position:lastDriverPosition,trip:Number(v.trip.trip),date:d.date};
   }
   function refreshRouteGuide(){
-    const btn=document.getElementById("routeVoiceToggle"),dir=document.getElementById("routeDirectionToggle");
-    if(!btn||!dir||!globalThis.BusRouteGuide){if(guideOptIn)resetRouteGuide();return;}
+    const btn=document.getElementById("routeVoiceToggle");
+    if(!btn||!globalThis.BusRouteGuide){if(guideOptIn)resetRouteGuide();return;}
     const d=lastSchedule,now=Date.now();let v=routeGuideVoiceState(d,now);
     if(!v.owner){resetRouteGuide();btn.closest(".route-guide-panel").hidden=true;return;}
     bindGuide(d,v);
@@ -3856,35 +3882,36 @@
     if(guideUtterance&&(!v.selected||guidePriority()||guideUtterance.owner!==v.owner||
         (guideUtterance.order&&(!v.ready||blocked||guideUtterance.scope!==v.scope))))stopRouteSpeech();
     const gpsOrder=gps?.nav.path?.stops?.[gps.nav.matchedIndex]?.order;
+    const pivot=(d.route==="70-2"?d.guide42:d.routeProfile)?.stops?.find(s=>s.turnaround)?.order;
     const mismatch=pick.bus&&now-pick.bus.fetchedAt<=45000&&
-      (Math.abs(pick.bus.stationSeq-gpsOrder)>2||(pick.bus.stationSeq<57)!==(gpsOrder<57));
+      (!pivot||!gpsOrder||Math.abs(pick.bus.stationSeq-gpsOrder)>2||(pick.bus.stationSeq<pivot)!==(gpsOrder<pivot));
     const observation=guideTurns&&supported&&v.ready&&!blocked&&!mismatch?
       BusRouteTurns.observation(d,gps,v.scope,now):null;
     if(guideUtterance?.order===-1&&!observation)stopRouteSpeech();
     routeTurnCheck?.(observation,message=>speakRouteGuide(message,v,-1));
     const order=BusRouteGuide.update(document,live,now,v.scope,
       v.ready&&!blocked?(message,n)=>speakRouteGuide(message,v,n):null,
-      {trip:v.trip,stops:guideStops,direction:guideDirection,conflict:blocked,gps});
+      {trip:v.trip,stops:guideStops,direction:false,conflict:blocked,gps});
     if(guideUtterance?.order>0&&guideUtterance.order!==order)stopRouteSpeech();
-    for(const [button,kind,on] of [[btn,"정류장",guideStops],[dir,"방면",guideDirection],[turn,"교차로",guideTurns]]){
+    for(const [button,kind,on] of [[btn,"정류장",guideStops],[turn,"교차로",guideTurns]]){
       if(!button)continue;
-      button.disabled=!v.available||!guidePref||guidePref.pending||(button===turn&&!supported);
-      voiceButton(button,kind+" 음성",on);
+      button.disabled=!v.available||!guidePref||guidePref.pending||(button===turn&&!supported&&!on);
+      voiceButton(button,kind+" 음성",on,guidePref?.pending);
     }
     const help=document.getElementById("routeVoiceHelp");
     if(help)help.disabled=!historySession().verified||!noticeCanInteract()||!globalThis.Bus70Notices?.openGuideFilm;
     const info=document.getElementById("routeVoiceStatus");
-    const using=[guideStops?"정류장":"",guideDirection?"방면":"",guideTurns&&supported?"교차로":""].filter(Boolean).join("·");
+    const using=[guideStops?"정류장":"",guideTurns&&supported?"교차로":""].filter(Boolean).join("·");
     const label=!v.day?"오늘 운행만 음성 안내":!historySession().verified?"로그인 확인 후 사용 가능":
       !v.support?"음성 지원 확인 필요 · 앱 업데이트 또는 휴대폰 브라우저 이용":
       !v.permitted?"알림·음성에서 운행 알림과 음성을 켜세요":!v.available?"경로 대조 후 사용 가능":
       guidePref?.pending?"저장된 선택 확인 중":
-      !using?"정차 중 버튼을 누르면 켜집니다. 운행 화면에서 안내합니다.":
+      !using?"정차 중 원하는 안내를 켜세요.":
       using+" 켜짐 · "+(guideAudioFailed?"재생 미완료 · 정차 후 음성 시험":blocked?"차량 위치 대조 중":
-      !v.ready?"현재 탕 확인 대기":!order?"위치와 진행 방향 확인 중":v.native?"설치 앱 음성":"브라우저 음성");
-    const saving=!guidePref||guidePref.pending?"":guidePref.key?" · 이 기기에서 기사·노선별로 기억":" · 저장 불가, 이번 화면만 적용";
+      !v.ready?"현재 탕 확인 대기":!order&&!observation?"위치와 진행 방향 확인 중":v.native?"설치 앱 음성":"브라우저 음성");
+    const saving=!guidePref||guidePref.pending?"":guidePref.key?" · 이 기기에서 기사·노선별 자동 저장":" · 저장 불가, 이번 화면만 적용";
     const detail=turn?(!supported?" · 교차로 자료 미확인, 안내 중지":guideTurns?
-      " · 교차로는 확인된 일부 구간만 안내"+(mismatch?" (위치 불일치)":!observation?" (GPS 대조 대기)":""):""):"";
+      (d.route==="5"?" · 일부 교차로 접근만 안내":" · 확인된 일부 교차로만 안내")+(mismatch?" (위치 불일치)":!observation?" (GPS 대조 대기)":""):""):"";
     const status=label+saving+detail;
     if(info.textContent!==status)info.textContent=status;
   }
@@ -3894,26 +3921,27 @@
     globalThis.BusRouteGuide.render(panel,data);
     const bar=el("div",undefined,"rg-voice"),info=el("small");
     info.id="routeVoiceStatus";info.setAttribute("role","status");
-    const controls=[["routeVoiceToggle","정류장"],["routeDirectionToggle","방면"]];
-    if(data.route==="70-2"&&!data.personalShared)controls.push(["routeTurnToggle","교차로"]);
+    const controls=[["routeVoiceToggle","정류장"]];
+    if(!data.personalShared)controls.push(["routeTurnToggle","교차로"]);
     for(const [id,kind] of controls){
       const button=el("button",kind+" 음성 꺼짐");
       button.type="button";button.id=id;button.setAttribute("aria-describedby",info.id);
       button.onclick=()=>{
         const v=routeGuideVoiceState(lastSchedule,Date.now());
         if(!v.available||!button.isConnected||document.hidden||v.owner!==routeGuideOwner(data))return;
-        if(guidePref?.owner!==v.owner||guidePref.token!==authToken||guidePref.pending||
-           (kind==="교차로"&&!globalThis.BusRouteTurns?.supported(lastSchedule)))return;
+        if(guidePref?.owner!==v.owner||guidePref.token!==authToken||guidePref.pending)return;
+        const wasOn=kind==="정류장"?guideStops:guideTurns;
+        if(!wasOn&&kind==="교차로"&&!globalThis.BusRouteTurns?.supported(lastSchedule))return;
         stopRouteSpeech();guideAudioFailed=false;
-        const on=kind==="정류장"?(guideStops=!guideStops):kind==="방면"?(guideDirection=!guideDirection):(guideTurns=!guideTurns);
-        guideOptIn=guideStops||guideDirection||guideTurns?v.owner:"";
+        const on=kind==="정류장"?(guideStops=!guideStops):(guideTurns=!guideTurns);
+        guideOptIn=guideStops||guideTurns?v.owner:"";
         saveGuideChoice();
         if(on)speakRouteGuide(kind+" 안내를 켰습니다.",routeGuideVoiceState(lastSchedule,Date.now()),0);
         refreshRouteGuide();
       };
       bar.append(button);
     }
-    const lesson=el("button","사용법 영상 36초");
+    const lesson=el("button","이전 화면 사용법 · 36초");
     lesson.id="routeVoiceHelp";lesson.type="button";
     lesson.onclick=()=>{
       if(historySession().verified&&routeGuideOwner(lastSchedule)===routeGuideOwner(data)&&noticeCanInteract())
@@ -5843,7 +5871,7 @@
     return age>=0&&age<10000&&Number.isFinite(speed)&&speed>=0&&speed<=.3;
   }
   Bus70ManagerLive.init({compose:draft=>showManagerPage("NOTICES",true,draft),api:body=>apiPost(body),session:()=>({token:authToken,driverId:currentDriverId,role:currentRole}),context:()=>({route:document.getElementById("managerRoute").value,date:document.getElementById("managerDate").value,today:todayLocal(),routes:[...document.getElementById("managerRoute").options].map(o=>o.value).filter(r=>r!=="ALL")})});
-  Bus70Notices.init({api:body=>apiPost(body),session:()=>({token:authToken,driverId:currentDriverId,role:currentRole}),canInteract:noticeCanInteract,audioBusy:()=>Boolean(driverNoticePending||Date.now()-driverNoticeAttemptAt<10000||window.speechSynthesis?.speaking||window.speechSynthesis?.pending)});
+  Bus70Notices.init({api:body=>apiPost(body),session:historySession,canInteract:noticeCanInteract,audioBusy:()=>Boolean(driverNoticePending||Date.now()-driverNoticeAttemptAt<10000||window.speechSynthesis?.speaking||window.speechSynthesis?.pending)});
   Bus70Maintenance.init({api:async body=>{
     const result=await apiPost(body);
     if(body.operation==="maintenanceBoard"&&currentRole==="MASTER"&&authToken===body.token)
@@ -5869,7 +5897,7 @@
   globalThis.pilotDevices=window.Bus70Devices?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole,roster:managerPage==="ROSTER"}),
     api:body=>apiPost(body,15000),roster:(date)=>managerPeopleAtDate(masterAdminData?.drivers||[],date||todayLocal()),
-    native:hasAndroidBridge,version:'89.51',build:105,day:serviceDateInSeoul
+    native:hasAndroidBridge,version:'89.52',build:105,day:serviceDateInSeoul
   });
   globalThis.driverReadiness=window.Bus70DriverReadiness?.init({
     session:()=>({token:authToken,id:currentDriverId,role:currentRole}),

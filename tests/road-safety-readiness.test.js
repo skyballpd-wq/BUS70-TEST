@@ -87,6 +87,8 @@ function approach(meters,seconds,zone={}){
   const z={...point,source:'https://www.data.go.kr/data/15028200/standard.do',
     verifiedAt:'2031-01-01',startMinute:null,endMinute:null,name:'가상 장비',...zone};
   const input=run(z,when+seconds*1000);
+  input.navigation.matchSource='GPS';
+  input.navigation.trip=input.scope.trip;
   input.data.available=true;
   input.position.coords.longitude=z.lng-meters/(111195*Math.cos(z.lat*Math.PI/180));
   return input;
@@ -106,12 +108,56 @@ test('advance cue needs distinct approaching fixes and one accepted callback per
   assert.equal(check(approach(230,8),speak),false);
   const trip2=(meters,seconds)=>{
     const input=approach(meters,seconds,{name:'가상 어린이보호구역'});
-    input.scope.trip=2;
+    input.navigation.trip=input.scope.trip=2;
     return input;
   };
   assert.equal(check(trip2(280,600),speak),false);
   assert.equal(check(trip2(260,602),speak),true);
   assert.deepEqual(messages.slice(2),['전방 어린이 보호구역 단속 카메라입니다.']);
+});
+test('shared camera IDs and dispatch IDs stay independent across all four routes and replacements',()=>{
+  const check=cameraAhead(),received=[];
+  const scope={driverId:'virtual-one',vehicleId:'virtual-a'};
+  let time=0;
+  function fix(route,meters){
+    const input=approach(meters,time+=2,{route});
+    Object.assign(input.scope,scope,{route});
+    input.navigation.matchSource='GPS_GBIS';
+    return check(input,message=>{received.push(message);return true;});
+  }
+  for(const route of ['70-2','70','5','23']){
+    assert.equal(fix(route,300),false);
+    assert.equal(fix(route,280),true);
+    assert.equal(fix(route,260),false);
+    assert.equal(fix(route,240),false);
+  }
+  scope.vehicleId='virtual-b';
+  assert.equal(fix('23',300),false);
+  scope.driverId='virtual-two';
+  assert.equal(fix('23',280),false);
+  assert.equal(fix('23',260),true);
+  assert.equal(received.length,5);
+  const other=cameraAhead(),a=approach(300,0),b=approach(280,2,{route:'70'});
+  b.scope.route='70';
+  assert.equal(other(a,()=>true),false);
+  assert.equal(other(b,()=>true),false);
+});
+test('unsupported routes, stale trips and conflicting matches never accumulate evidence',()=>{
+  const unexpected=()=>assert.fail('invalid or ambiguous route evidence');
+  for(const change of [x=>x.navigation.trip=2,x=>x.navigation.matchSource='GBIS',
+    x=>x.navigation.conflict=true,x=>x.conflict=true,x=>x.navigation.route='70',x=>x.data.route='70',
+    x=>x.scope.route=x.data.zones[0].route='702',x=>x.scope.route=x.data.zones[0].route='OTHER']){
+    const check=cameraAhead();
+    for(const [meters,time] of [[305,0],[285,2]]){
+      const input=approach(meters,time);
+      change(input);
+      assert.equal(check(input,unexpected),false);
+    }
+    assert.equal(check(approach(265,4),unexpected),false);
+  }
+  const changed=cameraAhead();
+  assert.equal(changed(approach(300,0),unexpected),false);
+  assert.equal(changed(approach(280,2,{bearing:91}),unexpected),false);
 });
 test('advance cue rejects unqualified locations, conflicting direction, gaps and unsafe timing',()=>{
   const unexpected=()=>assert.fail('no advance cue expected');
