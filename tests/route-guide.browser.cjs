@@ -156,6 +156,37 @@ const {chromium,webkit}=require('playwright');
     await state(btn,true);await state(direction,true);
     await direction.click();await btn.click();
     await state(btn,false);await state(direction,false);
+    // Camera labels have their own switch and use the verified WebView
+    // bridge. A near-field speed warning remains the native service's job.
+    const warnings=await page.evaluate(()=>{
+      const key='bus70.safety.'+currentDriverId,at=Date.now(),start=nativeLines.length;
+      const oldApp=nativeAppVersion,oldTracking=locationTrackingActive,oldFix=lastDriverPosition;
+      const ownKey=driverVehicleIdentityKey(lastSchedule);
+      const zone={id:'virtual',type:'CAMERA',name:'가상 어린이보호구역',verified:true,route:'70-2',
+        source:'https://www.data.go.kr/data/15028200/standard.do',verifiedAt:'2029-12-31',
+        validFrom:'2029-12-31',validThrough:'2030-01-04',lat:37,lng:127,bearing:0,stopOrder:2,speedLimit:30};
+      lastSchedule.roadSafety={available:true,zones:[zone]};
+      nativeAppVersion=105;locationTrackingActive=true;
+      localStorage.setItem(ownKey,String(at-5000));
+      function approach(m,dt){
+        const timestamp=at+dt;
+        lastDriverPosition={timestamp,coords:{accuracy:7,speed:9,heading:0,latitude:37-m/111200,longitude:127}};
+        const nav={timestamp,trip:1,configured:true,matchSource:'GPS',path:{stops:[{order:2}]},matchedIndex:0};
+        updateRoadSafety({trip:{trip:1},log:{actualStart:'22:10'}},nav,true);
+        return document.getElementById('roadSafetyEnable').getAttribute('aria-pressed');
+      }
+      localStorage.setItem(key,'N');
+      const off=approach(310,-3500);approach(290,-2500);
+      const muted=nativeLines.length===start;
+      localStorage.setItem(key,'Y');
+      const on=approach(270,-1900);approach(254,-100);
+      const heard=nativeLines.slice(start).map(x=>x.message);
+      if(heard.length)bus70OperationsNoticeResult({requestId:nativeLines.at(-1).requestId,state:'DONE'});
+      localStorage.removeItem(key);localStorage.removeItem(ownKey);delete lastSchedule.roadSafety;
+      nativeAppVersion=oldApp;locationTrackingActive=oldTracking;lastDriverPosition=oldFix;
+      return {off,on,muted,heard};
+    });
+    assert.deepEqual(warnings,{off:'false',on:'true',muted:true,heard:['전방 어린이 보호구역 단속 카메라입니다.']});
     // Allow arming before a departure. No position-based speech before the live trip.
     await page.evaluate(()=>{
       lastSchedule.runLogs=[];
