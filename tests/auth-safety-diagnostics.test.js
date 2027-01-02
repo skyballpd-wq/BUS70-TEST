@@ -42,7 +42,11 @@ assert.equal(data.zones.length,1);assert.equal(data.advisories.length,0);assert.
 for(const [column,value,reason] of [[2,'후보','NO_VERIFIED_ZONES'],[8,'','NO_VERIFIED_ZONES'],[7,360,'NO_VERIFIED_ZONES'],[5,999,'NO_VERIFIED_ZONES'],[11,'2099-01-09','OUTSIDE_VALIDITY'],[12,'08:00','NO_VERIFIED_ZONES']]){const old=zr[column];zr[column]=value;data=context.bus70RoadSafetyData_('5');assert.equal(data.available,false);assert.equal(data.diagnostics.reason,reason);zr[column]=old;}
 data=context.bus70RoadSafetyData_('5');const count=audits.length;context.bus70RoadSafetyAudit_('SYN-PRINCIPAL','5',data);context.bus70RoadSafetyAudit_('SYN-PRINCIPAL','5',data);assert.equal(audits.length,count+1);
 assert(!JSON.stringify(audits.at(-1)).includes('합성학교'),'readiness logs contain counts rather than location records');
-const safety=require('../road-safety');assert.match(safety.readiness({zones:[],diagnostics:{candidateCount:7}}).message,/실제 경고 중지.*후보 7건/);assert(safety.readiness({zones:[{}]}).ready);assert.match(safety.readiness({zones:[],diagnostics:{reason:'LOAD_ERROR'}}).message,/연결 오류/);
+const safety=require('../road-safety');
+assert.match(safety.readiness({zones:[],diagnostics:{candidateCount:7}}).message,/실제 경고 중지.*후보 7건/);
+assert.equal(safety.readiness({zones:[{}]}).ready,false);
+assert.equal(safety.readiness(data,'5',Date.parse('2099-01-10T12:00:00+09:00')).schoolCount,1);
+assert.match(safety.readiness({zones:[],diagnostics:{reason:'LOAD_ERROR'}}).message,/연결 오류/);
 // Exercise the real login entrypoint, including durable-audit failure before session issuance.
 vm.runInContext(fs.readFileSync('apps-script/AuthStep9.gs','utf8'),context);
 context.bus70EnsureInitialAccounts_=()=>{};context.bus70ApplyDueDriverTransitions_=()=>{};context.bus70RoleFor_=()=> 'MASTER';context.apiLogin_=()=>({ok:false,error:'LOGIN_FAILED'});
